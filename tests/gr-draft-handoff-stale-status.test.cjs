@@ -630,4 +630,57 @@ test('resume auto-refresh triggers on visibilitychange/pageshow with >=5s thrott
   rt.emitDoc('visibilitychange');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(rt.readCalls(), 2, 'resume refresh must skip while receiving detail modal is open');
+
+  rt.advanceTime(6000);
+  rt.getEl('receiving-detail-view').classList.add('hidden');
+  rt.getEl('receiving-list-view').classList.remove('hidden');
+  rt.getEl('r-status-filter').value = 'GR Completed';
+  rt.context.appData.grCompleted = [makePoItem({ uid: ITEM_UID_2, status: 'GR Completed' })];
+  rt.emitDoc('visibilitychange');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rt.readCalls(), 2, 'resume refresh must skip on GR Completed tab so completed items are not wiped');
+  assert.equal(rt.context.appData.grCompleted.length, 1);
+});
+
+test('delivery plan agenda buttons pass { refresh: true } and delayed 409 reload re-fetches fresh server state', async () => {
+  assert.match(html, /openReceivingDetail\(\$\{Number\(g\.index\)\},\s*\{\s*refresh:\s*true\s*\}\)/, 'delivery plan agenda must open bills with { refresh: true }');
+  assert.doesNotMatch(html, /onclick="openReceivingDetail\(\$\{Number\(g\.index\)\}\)"/, 'no delivery plan agenda button may bypass fresh open');
+
+  const initialPending = [makePoItem({ uid: ITEM_UID, status: 'Pending GR' })];
+  const draftState = [makePoItem({ uid: ITEM_UID, status: 'Draft GR', receivingEventId: EVENT_DRAFT, receiverName: 'เอี้ยง' })];
+  const reviewState = [makePoItem({ uid: ITEM_UID, status: 'Pending Review', receivingEventId: EVENT_DRAFT, receiverName: 'เอี้ยง' })];
+
+  const rt = createRuntime({
+    canApprove: false,
+    initialPendingPOs: initialPending,
+    serverPendingPOs: draftState,
+    bulkHandler: async () => ({
+      ok: false,
+      status: 409,
+      payload: { success: false, errorCode: 'stale_item_status', conflictReason: 'stale_item_status', conflictItemId: ITEM_UID, message: 'สถานะรายการสินค้าในบิลนี้ถูกอัปเดตโดยผู้ใช้อื่นแล้ว' }
+    })
+  });
+
+  rt.context.openReceivingDetail(0);
+  rt.rows()[0].querySelector('.po-qty').value = '10';
+  rt.rows()[0].querySelector('.po-loc-floor').value = '1';
+  rt.rows()[0].querySelector('.po-old-stock').value = '0';
+  rt.rows()[0].querySelector('.po-no-expiry').checked = true;
+
+  await rt.context.submitReceiving({ preventDefault() {} }, 'Pending Review');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rt.readCalls(), 1, 'background refresh ran on 409');
+
+  rt.setServerPendingPOs(reviewState);
+  rt.advanceTime(6000);
+
+  const errorBanner = rt.getEl('form-receiving').querySelector('.gr-server-error');
+  const reloadBtn = errorBanner?.querySelector('button');
+  assert.ok(reloadBtn, 'inline reload button exists');
+  await reloadBtn.click();
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(rt.readCalls(), 2, 'delayed click >=5s after 409 refresh must fetch latest server state again');
+  assert.equal(rt.getEl('receiving-detail-view').classList.contains('hidden'), true, 'non-approver must return to list when bill transitioned to Pending Review');
+  assert.match(rt.notices.at(-1).message, /รอตรวจสอบ/);
 });

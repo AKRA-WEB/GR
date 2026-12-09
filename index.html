@@ -2800,7 +2800,7 @@
                         ${calendarHtml}
                     </div>
                     <div class="gr-plan-agenda" aria-label="รายการแผนรับสินค้า">
-                      ${activeGroups.slice().sort((a,b) => (a.plannedDate ? Number(a.daysUntil) : Infinity) - (b.plannedDate ? Number(b.daysUntil) : Infinity)).map(g => `<button type="button" onclick="openReceivingDetail(${Number(g.index)})"><strong>${esc(g.poNumber || '-')} · ${esc(g.vendor || '-')}</strong><span>${esc(receivingStatusLabel(g.status))} · คลังตาม PO ${esc(g.warehouse || '-')} · ${esc(g.totalItemCount || g.items.length)} รายการ</span>${deliveryPlanBadge(g)}${!g.plannedDate ? `<span>${esc(deliveryPlanReason(g))}</span>` : ''}</button>`).join('')}
+                      ${activeGroups.slice().sort((a,b) => (a.plannedDate ? Number(a.daysUntil) : Infinity) - (b.plannedDate ? Number(b.daysUntil) : Infinity)).map(g => `<button type="button" onclick="openReceivingDetail(${Number(g.index)}, { refresh: true })"><strong>${esc(g.poNumber || '-')} · ${esc(g.vendor || '-')}</strong><span>${esc(receivingStatusLabel(g.status))} · คลังตาม PO ${esc(g.warehouse || '-')} · ${esc(g.totalItemCount || g.items.length)} รายการ</span>${deliveryPlanBadge(g)}${!g.plannedDate ? `<span>${esc(deliveryPlanReason(g))}</span>` : ''}</button>`).join('')}
                     </div>
                     `}
                 </div>
@@ -4191,6 +4191,7 @@
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
         if (document.getElementById('receiving-list-view')?.classList.contains('hidden')) return false;
         if (!document.getElementById('data-loader')?.classList.contains('hidden')) return false;
+        if (document.getElementById('r-status-filter')?.value === 'GR Completed') return false;
         if (Date.now() - grLastActiveFetchAt < GR_RESUME_REFRESH_THROTTLE_MS) return false;
         grResumeRefreshInFlight = true;
         return openReceivingInBackground({ bypassCache: true }).finally(() => {
@@ -4255,7 +4256,9 @@
         try {
             let ok = false;
             if (pendingRefreshPromise) ok = await pendingRefreshPromise.catch(() => false);
-            if (!ok) ok = await refreshActiveReceivingData({ bypassCache: true, writeCache: false });
+            if (!ok || (Date.now() - grLastActiveFetchAt >= GR_RESUME_REFRESH_THROTTLE_MS)) {
+                ok = await refreshActiveReceivingData({ bypassCache: true, writeCache: false });
+            }
             if (openSeq !== grOpenDetailRequestGeneration || sessionScope !== grSessionCacheScope()) return false;
             if (!ok) {
                 showNotification('ไม่สามารถโหลดข้อมูลล่าสุดของบิลได้ กรุณาลองใหม่อีกครั้ง', 'error');
