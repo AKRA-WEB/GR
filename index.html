@@ -1201,7 +1201,7 @@
   </div>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261209.01';
+    const CURRENT_VERSION = '20261209.02';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -1932,7 +1932,18 @@
     }
 
     function canViewOrderedQuantity() {
-        return true;
+        return hasApproveRole(window.appSession);
+    }
+
+    function resolveOrderedQuantity(item) {
+        if (!canViewOrderedQuantity() || !item) return null;
+        if (item.quantity !== undefined && item.quantity !== null && item.quantity !== '') {
+            return item.quantity;
+        }
+        if (item.poQty !== undefined && item.poQty !== null && item.poQty !== '') {
+            return item.poQty;
+        }
+        return null;
     }
 
     function esc(v) {
@@ -4084,11 +4095,14 @@
             
             let productsHtml = '<div class="gr-bill-card__items space-y-1.5 my-3">';
             group.items.slice(0,3).forEach((item, i) => {
-                const itemQtyVal = (item.quantity !== undefined && item.quantity !== null && item.quantity !== '') ? item.quantity : (item.poQty || 0);
+                const orderedQty = resolveOrderedQuantity(item);
+                const orderedQtyHtml = orderedQty !== null
+                    ? ` <span class="text-gray-600 text-sm font-normal">(${esc(orderedQty)} ${esc(item.unit || '')})</span>`
+                    : (item.unit ? ` <span class="text-gray-500 text-sm font-normal">(${esc(item.unit)})</span>` : '');
                 const rawItemRemark = item.itemRemark || (item.poRemark && item.poRemark !== group.billRemark ? item.poRemark : '');
                 const itemRemarkText = cleanDirectPoRemark(rawItemRemark);
                 const itemRemarkHtml = itemRemarkText ? `<span class="block text-[11px] text-amber-800 font-normal pl-4 italic">↳ หมายเหตุ: ${esc(itemRemarkText)}</span>` : '';
-                productsHtml += `<div class="gr-bill-card__item"><p class="font-medium text-gray-800 text-base leading-snug break-words"><span class="text-gray-500 mr-1">${i+1}.</span> ${esc(item.product)} <span class="text-gray-600 text-sm font-normal">(${itemQtyVal} ${esc(item.unit || '')})</span></p>${itemRemarkHtml}</div>`;
+                productsHtml += `<div class="gr-bill-card__item"><p class="font-medium text-gray-800 text-base leading-snug break-words"><span class="text-gray-500 mr-1">${i+1}.</span> ${esc(item.product)}${orderedQtyHtml}</p>${itemRemarkHtml}</div>`;
             });
             if(group.items.length > 3) productsHtml += `<p class="text-xs text-gray-400 mt-1 font-medium italic">...อีก ${group.items.length - 3} รายการ</p>`;
             productsHtml += '</div>';
@@ -4419,7 +4433,6 @@
 
         const container = document.getElementById('r-items-container');
         let htmlStr = '';
-        const showOrderedQuantity = canViewOrderedQuantity();
         
         group.items.forEach((item, i) => {
             const isSavedData = item.status === 'Draft GR' || item.status === 'Pending Review' || item.status === 'GR Completed';
@@ -4435,16 +4448,17 @@
                 : (isSavedData ? (item.oldStock ?? '') : '');
             const oldStock2 = savedOldStockByWarehouse ? (savedOldStockByWarehouse[parsedLoc2.wh] ?? '') : '';
             const needsSecondOldStock = isSplitActive && (parsedLoc.wh || group.warehouse) !== parsedLoc2.wh;
-            const itemQtyVal = (item.quantity !== undefined && item.quantity !== null && item.quantity !== '') ? item.quantity : (item.poQty || 0);
-            const itemSpeechText = showOrderedQuantity ? `${item.product} จำนวน ${itemQtyVal} ${item.unit || ''}` : item.product;
-            const orderedQtyBadge = showOrderedQuantity
-                ? `<span class="po-ordered-qty" aria-label="สั่งมา ${itemQtyVal} ${item.unit || ''}">สั่งมา: <strong>${itemQtyVal}</strong> ${item.unit || ''}</span>`
+            const orderedQty = resolveOrderedQuantity(item);
+            const showOrdered = orderedQty !== null;
+            const itemSpeechText = showOrdered ? `${item.product} จำนวน ${orderedQty} ${item.unit || ''}` : item.product;
+            const orderedQtyBadge = showOrdered
+                ? `<span class="po-ordered-qty" aria-label="สั่งมา ${esc(orderedQty)} ${esc(item.unit || '')}">สั่งมา: <strong>${esc(orderedQty)}</strong> ${esc(item.unit || '')}</span>`
                 : '';
             const rawItemRemark = item.itemRemark || (item.poRemark && item.poRemark !== group.billRemark ? item.poRemark : '');
             const itemRemarkText = cleanDirectPoRemark(rawItemRemark);
             const itemRemarkHtml = itemRemarkText ? `<span class="block text-xs text-amber-800 font-normal mt-0.5 italic">↳ หมายเหตุจาก PO: ${esc(itemRemarkText)}</span>` : '';
             htmlStr += `
-            <div class="border border-gray-200 rounded-xl p-4 bg-white shadow-sm po-item-row hover:border-brand-blue/30 transition" data-rownum="${item.rowNumber}" data-uid="${item.uid}" ${showOrderedQuantity ? `data-ordered="${esc(itemQtyVal)}"` : ''}>
+            <div class="border border-gray-200 rounded-xl p-4 bg-white shadow-sm po-item-row hover:border-brand-blue/30 transition" data-rownum="${item.rowNumber}" data-uid="${item.uid}" ${showOrdered ? `data-ordered="${esc(orderedQty)}"` : ''}>
                 <span class="po-product-name" hidden>${esc(item.product)}</span>
                 <div class="gr-po-reference">
                     <div>${orderedQtyBadge}${itemRemarkHtml}</div>
@@ -5182,11 +5196,10 @@
         if (!group) return;
         
         let fullText = "รายการสินค้าที่ต้องรับ มีดังนี้. ";
-        const showOrderedQuantity = canViewOrderedQuantity();
         group.items.forEach((item, i) => {
-            const itemQtyVal = (item.quantity !== undefined && item.quantity !== null && item.quantity !== '') ? item.quantity : (item.poQty || 0);
-            fullText += showOrderedQuantity
-                ? `รายการที่ ${i+1}. ${item.product} จำนวน ${itemQtyVal} ${item.unit || ''}. `
+            const orderedQty = resolveOrderedQuantity(item);
+            fullText += orderedQty !== null
+                ? `รายการที่ ${i+1}. ${item.product} จำนวน ${orderedQty} ${item.unit || ''}. `
                 : `รายการที่ ${i+1}. ${item.product}. `;
         });
         
