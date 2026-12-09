@@ -13,9 +13,9 @@
 
   <link rel="stylesheet" href="assets/bm-tokens.css?v=20261013.02">
   <link rel="stylesheet" href="tailwind.css?v=20261013.02">
-  <script src="js/supabase-gr-client.js?v=20261013.02" defer></script>
+  <script src="js/supabase-gr-client.js?v=20261209.01" defer></script>
   <script src="js/gr-expiry.js" defer></script>
-  <script src="js/gr-receiving-ux.js?v=20261024.05" defer></script>
+  <script src="js/gr-receiving-ux.js?v=20261209.01" defer></script>
   <link rel="stylesheet" href="assets/gr-receiving-ux.css?v=20261024.05">
   <script src="js/bm-date-display.js?v=20261013.02" defer></script>
   <!-- Lucide Icons -->
@@ -734,7 +734,7 @@
   <link rel="stylesheet" href="assets/gr-dashboard-v2.css?v=20261019.02">
   <link rel="stylesheet" href="assets/gr-vendor-calendar.css?v=20261106.03">
   <script src="js/gr-vendor-calendar.js?v=20261106.03" defer></script>
-  <script src="js/gr-dashboard-v2.js?v=20261106.03" defer></script>
+  <script src="js/gr-dashboard-v2.js?v=20261209.01" defer></script>
   <script src="js/gr-workflow-ui.js?v=20261024.05" defer></script>
   <link rel="stylesheet" href="assets/gr-workflow-ui.css?v=20261024.05">
 </head>
@@ -1201,7 +1201,7 @@
   </div>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261112.01';
+    const CURRENT_VERSION = '20261209.01';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -1566,6 +1566,12 @@
     var grActiveDataRequests = new Map();
     var grActiveDataRequestGeneration = 0;
     var grActiveReadEpoch = 0;
+    var grLastActiveFetchAt = 0;
+    var grOpenDetailRequestGeneration = 0;
+    var grOpenDetailInFlight = false;
+    var grResumeRefreshInFlight = false;
+    var grResumeListenersBound = false;
+    const GR_RESUME_REFRESH_THROTTLE_MS = 5000;
     var grReconcilingBillKeys = new Map();
     var grReconciliationRetryPromise = null;
     var grDeliveryPlanningLoaded = false;
@@ -1875,6 +1881,15 @@
                 window.appSession = null;
                 showGRAuthFailure({ reason: 'session_changed' });
             });
+            if (!grResumeListenersBound) {
+                grResumeListenersBound = true;
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') maybeRefreshReceivingOnResume();
+                });
+                window.addEventListener('pageshow', event => {
+                    if (event.persisted) maybeRefreshReceivingOnResume();
+                });
+            }
             const logoutBtn = document.getElementById('logout-btn');
             if (logoutBtn) { logoutBtn.addEventListener('click', () => { invalidateGRAuthStartup(); window.appSession = null; localStorage.removeItem(APP_CONFIG.STORAGE_KEY); window.AkraModule.home(APP_CONFIG.PORTAL_URL); }); }
         }
@@ -2963,7 +2978,15 @@
               window.appSession = null;
               showGRAuthFailure(error);
           }
-          return { success: false, reason: error?.reason || '', status: error?.status || 0, message: error?.message || 'เชื่อมต่อฐานข้อมูล GR ไม่สำเร็จ' };
+          return {
+              success: false,
+              reason: error?.reason || '',
+              errorCode: error?.errorCode || '',
+              conflictReason: error?.conflictReason || '',
+              conflictItemId: error?.conflictItemId || null,
+              status: error?.status || 0,
+              message: error?.message || 'เชื่อมต่อฐานข้อมูล GR ไม่สำเร็จ'
+          };
         }
       }
 
@@ -3074,6 +3097,7 @@
             const productsAlreadyLoaded = (appData && appData.products) || [];
             const receivingViewWasOpen = !document.getElementById('receiving-list-view').classList.contains('hidden');
             setCache('CACHE_GR_ACTIVE_DATA_V3', response);
+            grLastActiveFetchAt = Date.now();
             appData = response;
             appData.products = grProductsLoaded ? productsAlreadyLoaded : (cachedProducts ? (cachedProducts.products || []) : []);
             restoreGRDeliveryPlanning();
@@ -4119,9 +4143,135 @@
             event.preventDefault();
         } else if (event.type !== 'click') return;
         grReceivingReturnIndex = index;
-        openReceivingDetail(index);
+        return openReceivingDetail(index, { refresh: true });
     }
-    function openReceivingDetail(index) {
+    function applyFreshActiveReceivingData(response, { writeCache = true } = {}) {
+        const sessionScope = grSessionCacheScope();
+        const productsAlreadyLoaded = grProductsDataScope === sessionScope ? appData.products : [];
+        if (writeCache) setCache('CACHE_GR_ACTIVE_DATA_V3', response);
+        grLastActiveFetchAt = Date.now();
+        if (grProductsDataScope !== sessionScope) {
+            grProductsLoaded = false;
+            grProductsLoadedFromFreshFetch = false;
+            grProductsRequestedScope = null;
+            grProductsDataScope = sessionScope;
+            grProductsRefreshError = '';
+        }
+        appData = response;
+        appData.products = productsAlreadyLoaded || [];
+        grCompletedLoaded = false;
+        grCompletedLoadedFull = false;
+        grCompletedHasMore = false;
+        grCompletedNextOffset = 0;
+        grCompletedLoadedFromCache = false;
+        restoreGRDeliveryPlanning();
+        groupPendingPOs();
+        clearCurrentGRReconciliations();
+        renderPOListForReceiving();
+    }
+    async function refreshActiveReceivingData({ bypassCache = true, writeCache = true } = {}) {
+        clearGRAppendReviewSnapshot();
+        const loadGeneration = ++grActiveDataRequestGeneration;
+        const sessionScope = grSessionCacheScope();
+        try {
+            const response = await readGRActiveData({ includeCompleted: false, includeProducts: false, includeDeliveryPlanning: false, bypassCache, perf: PERF_MODE });
+            if (loadGeneration !== grActiveDataRequestGeneration || sessionScope !== grSessionCacheScope()) return false;
+            if (response && response.success && Array.isArray(response.pendingPOs)) {
+                applyFreshActiveReceivingData(response, { writeCache });
+                return true;
+            }
+            return false;
+        } catch (_) {
+            return false;
+        }
+    }
+    function maybeRefreshReceivingOnResume() {
+        if (isLocalPreviewMode() || !window.appSession || !grSessionCacheScope()) return false;
+        if (receivingMutationInFlight || grResumeRefreshInFlight || grOpenDetailInFlight) return false;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+        if (document.getElementById('receiving-list-view')?.classList.contains('hidden')) return false;
+        if (!document.getElementById('data-loader')?.classList.contains('hidden')) return false;
+        if (Date.now() - grLastActiveFetchAt < GR_RESUME_REFRESH_THROTTLE_MS) return false;
+        grResumeRefreshInFlight = true;
+        return openReceivingInBackground({ bypassCache: true }).finally(() => {
+            grResumeRefreshInFlight = false;
+        });
+    }
+    function handleResolvedReceivingGroup(resolved, { reloaded = false } = {}) {
+        if (!resolved || resolved.outcome === 'missing') {
+            showView('receiving-list-view');
+            showNotification('บิลนี้รับเข้าเสร็จสมบูรณ์หรือไม่อยู่ในรายการรอดำเนินการแล้ว', 'warning');
+            return false;
+        }
+        if (resolved.outcome === 'split') {
+            showView('receiving-list-view');
+            showNotification('รายการในบิลนี้ถูกแบ่งสถานะโดยผู้ใช้อื่นแล้ว กรุณาเลือกการ์ดสถานะล่าสุดจากรายการ', 'warning');
+            return false;
+        }
+        if (resolved.outcome === 'transitioned') {
+            if (resolved.toStatus === 'Pending Review' && !canApproveGR()) {
+                showView('receiving-list-view');
+                showNotification('บิลนี้ถูกส่งรอตรวจสอบแล้ว (สถานะล่าสุด: รอตรวจสอบ)', 'warning');
+                return false;
+            }
+            renderReceivingDetailGroup(resolved.group);
+            const latestReceiver = resolved.group.items?.find(i => i.receiverName)?.receiverName || '';
+            const receiverNote = latestReceiver ? ` โดย ${latestReceiver}` : '';
+            showNotification(`สถานะบิลอัปเดตเป็น "${receivingStatusLabel(resolved.toStatus)}"${receiverNote} — โหลดข้อมูลล่าสุดแล้ว`, 'warning');
+            return true;
+        }
+        renderReceivingDetailGroup(resolved.group);
+        if (reloaded) showNotification('โหลดข้อมูลล่าสุดของบิลนี้แล้ว', 'success');
+        return true;
+    }
+    async function openReceivingDetailFresh(clickedGroup) {
+        const openSeq = ++grOpenDetailRequestGeneration;
+        const sessionScope = grSessionCacheScope();
+        grOpenDetailInFlight = true;
+        showDataLoading('กำลังตรวจสอบสถานะล่าสุดของบิล...');
+        try {
+            const ok = await refreshActiveReceivingData({ bypassCache: true, writeCache: true });
+            if (openSeq !== grOpenDetailRequestGeneration || sessionScope !== grSessionCacheScope()) return false;
+            if (!ok) {
+                showNotification('ไม่สามารถตรวจสอบสถานะล่าสุดของบิลได้ กรุณาลองใหม่อีกครั้ง', 'error');
+                return false;
+            }
+            const resolver = window.GrReceivingUX?.resolveFreshReceivingGroup;
+            const resolved = resolver ? resolver(clickedGroup, groupedPOs) : { outcome: 'exact', group: clickedGroup };
+            return handleResolvedReceivingGroup(resolved);
+        } finally {
+            if (openSeq === grOpenDetailRequestGeneration) {
+                grOpenDetailInFlight = false;
+                hideDataLoading();
+            }
+        }
+    }
+    async function reloadCurrentBillFromLatest(staleGroup, pendingRefreshPromise = null) {
+        if (grOpenDetailInFlight) return false;
+        const openSeq = ++grOpenDetailRequestGeneration;
+        const sessionScope = grSessionCacheScope();
+        grOpenDetailInFlight = true;
+        showDataLoading('กำลังโหลดข้อมูลล่าสุดของบิล...');
+        try {
+            let ok = false;
+            if (pendingRefreshPromise) ok = await pendingRefreshPromise.catch(() => false);
+            if (!ok) ok = await refreshActiveReceivingData({ bypassCache: true, writeCache: false });
+            if (openSeq !== grOpenDetailRequestGeneration || sessionScope !== grSessionCacheScope()) return false;
+            if (!ok) {
+                showNotification('ไม่สามารถโหลดข้อมูลล่าสุดของบิลได้ กรุณาลองใหม่อีกครั้ง', 'error');
+                return false;
+            }
+            const resolver = window.GrReceivingUX?.resolveFreshReceivingGroup;
+            const resolved = resolver ? resolver(staleGroup, groupedPOs) : { outcome: 'missing' };
+            return handleResolvedReceivingGroup(resolved, { reloaded: true });
+        } finally {
+            if (openSeq === grOpenDetailRequestGeneration) {
+                grOpenDetailInFlight = false;
+                hideDataLoading();
+            }
+        }
+    }
+    function openReceivingDetail(index, options = {}) {
         if (!checkGRSessionExpiry()) return;
         const group = groupedPOs[index];
         if (!group) return;
@@ -4129,6 +4279,13 @@
             showNotification('บันทึกบิลนี้แล้ว กำลังตรวจสอบสถานะล่าสุด กรุณาลองอีกครั้งหลังโหลดข้อมูลเสร็จ', 'warning');
             return;
         }
+        if (options && options.refresh === true && group.status !== 'GR Completed' && !isLocalPreviewMode()) {
+            return openReceivingDetailFresh(group);
+        }
+        renderReceivingDetailGroup(group, index);
+    }
+    function renderReceivingDetailGroup(group, indexOverride = null) {
+        const index = indexOverride !== null && indexOverride !== undefined ? indexOverride : (group.index ?? groupedPOs.indexOf(group));
         currentActiveGroup = group; 
         const currentGroupStatus = group.status; // ใช้ตัวแปร status ของกลุ่มตรงๆ
         group.items = getBillModalItems(group);
@@ -4950,8 +5107,20 @@
           } 
           else {
               if (appendMode && res.status === 409) clearGRAppendReviewSnapshot();
-              window.GrReceivingUX?.serverError(receivingForm, 'บันทึกไม่สำเร็จ: ' + (res.message || res.error || 'กรุณาตรวจสอบสถานะล่าสุด'));
-              showNotification("เกิดข้อผิดพลาด: " + (res.message || res.error || ''), "error");
+              const conflict = window.GrReceivingUX?.parseReceivingConflictError?.(res);
+              if (conflict?.isStaleConflict) {
+                  clearReceivingCaches();
+                  window.GrDashboard?.resetMutation?.();
+                  const refreshPromise = refreshActiveReceivingData({ bypassCache: true, writeCache: false });
+                  window.GrReceivingUX?.serverError(receivingForm, 'บันทึกไม่สำเร็จ: ' + conflict.userMessage, {
+                      label: '🔄 โหลดข้อมูลล่าสุดของบิลนี้',
+                      onClick: () => reloadCurrentBillFromLatest(group, refreshPromise)
+                  });
+                  showNotification(conflict.userMessage, 'warning');
+              } else {
+                  window.GrReceivingUX?.serverError(receivingForm, 'บันทึกไม่สำเร็จ: ' + (res.message || res.error || 'กรุณาตรวจสอบสถานะล่าสุด'));
+                  showNotification("เกิดข้อผิดพลาด: " + (res.message || res.error || ''), "error");
+              }
           }
       } finally {
           receivingMutationInFlight = false;
@@ -4962,34 +5131,15 @@
       }
     }
 
-    async function openReceivingInBackground() {
+    async function openReceivingInBackground(options = {}) {
         clearGRAppendReviewSnapshot();
         const loadGeneration = ++grActiveDataRequestGeneration;
         const sessionScope = grSessionCacheScope();
-        const productsAlreadyLoaded = grProductsDataScope === sessionScope ? appData.products : [];
         try {
-            const response = await readGRActiveData({ includeCompleted: false, includeProducts: false, includeDeliveryPlanning: false, bypassCache: false, perf: PERF_MODE });
+            const response = await readGRActiveData({ includeCompleted: false, includeProducts: false, includeDeliveryPlanning: false, bypassCache: !!options.bypassCache, perf: PERF_MODE });
             if (loadGeneration !== grActiveDataRequestGeneration || sessionScope !== grSessionCacheScope()) return false;
             if (response.success && Array.isArray(response.pendingPOs)) {
-                setCache('CACHE_GR_ACTIVE_DATA_V3', response);
-                if (grProductsDataScope !== sessionScope) {
-                    grProductsLoaded = false;
-                    grProductsLoadedFromFreshFetch = false;
-                    grProductsRequestedScope = null;
-                    grProductsDataScope = sessionScope;
-                    grProductsRefreshError = '';
-                }
-                appData = response;
-                appData.products = productsAlreadyLoaded || [];
-                grCompletedLoaded = false;
-                grCompletedLoadedFull = false;
-                grCompletedHasMore = false;
-                grCompletedNextOffset = 0;
-                grCompletedLoadedFromCache = false;
-                restoreGRDeliveryPlanning();
-                groupPendingPOs();
-                clearCurrentGRReconciliations();
-                renderPOListForReceiving();
+                applyFreshActiveReceivingData(response, { writeCache: true });
                 loadGRDeliveryPlanningBackground();
                 return true;
             }

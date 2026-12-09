@@ -68,6 +68,9 @@
                 if (!response.ok) {
                     const error = new Error(payload.message || payload.reason || `GR API HTTP ${response.status}`);
                     error.reason = payload.reason || '';
+                    error.errorCode = payload.errorCode || '';
+                    error.conflictReason = payload.conflictReason || '';
+                    error.conflictItemId = payload.conflictItemId || null;
                     error.status = response.status;
                     throw error;
                 }

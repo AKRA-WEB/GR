@@ -186,6 +186,7 @@ var GrDashboard = (() => {
     };
     lastPayload='';mutationId=null;
   }
+  function resetMutation() { lastPayload=''; mutationId=null; }
   function writeMetadata(payload) {
     if(appData?.grSchemaVersion!==2)throw new Error('ระบบรับสินค้าอยู่ระหว่างอัปเดต กรุณารีเฟรชข้อมูลก่อนบันทึก');
     if(payload.appendReviewSet){
@@ -237,6 +238,6 @@ var GrDashboard = (() => {
     });
   }
   if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',init);
-  return {issues,date,issueText,issueSeverity,filters,tab,preset,custom,filter,reset,load,day,resetDay,renderSummary,renderCharts,renderVendors,review,writeMetadata,move};
+  return {issues,date,issueText,issueSeverity,filters,tab,preset,custom,filter,reset,load,day,resetDay,renderSummary,renderCharts,renderVendors,review,resetMutation,writeMetadata,move};
 })();
 if(typeof module==='object'&&module.exports)module.exports=GrDashboard;

@@ -134,7 +134,68 @@
     const errors = collectErrors(form, form.grValidationOptions).filter(error => marked.has(error.field));
     renderErrors(form, errors, false);
   }
-  function serverError(form, message) {
+  function usableBillRef(value) {
+    const ref = String(value || '').trim();
+    return ref && ref !== 'DIRECT' ? ref : '';
+  }
+  function billIdentityKey(group) {
+    const ref = usableBillRef(group?.refPrUid);
+    if (ref) return 'bill:' + ref;
+    return 'legacy:' + [group?.poNumber || '', group?.vendor || '', group?.poDate || '', group?.warehouse || ''].join('|');
+  }
+  function groupUidSet(group) {
+    return new Set((group?.items || []).map(item => String(item?.uid || '').trim()).filter(Boolean));
+  }
+  function hasUidOverlap(a, b) {
+    for (const uid of a) if (b.has(uid)) return true;
+    return false;
+  }
+  function resolveFreshReceivingGroup(clickedGroup, freshGroups) {
+    if (!clickedGroup || !Array.isArray(freshGroups)) return { outcome: 'missing' };
+    const clickedKey = billIdentityKey(clickedGroup);
+    const clickedUids = groupUidSet(clickedGroup);
+    const clickedStatus = String(clickedGroup.status || '');
+    const clickedEventId = String(clickedGroup.receivingEventId || '');
+    const activeMatches = freshGroups.filter(group => {
+      if (!group || group.status === 'GR Completed' || group.status === 'Completed') return false;
+      if (billIdentityKey(group) !== clickedKey) return false;
+      if (clickedUids.size === 0) return true;
+      return hasUidOverlap(clickedUids, groupUidSet(group));
+    });
+    if (activeMatches.length === 0) return { outcome: 'missing' };
+    if (activeMatches.length > 1) return { outcome: 'split', groups: activeMatches };
+    const fresh = activeMatches[0];
+    const freshStatus = String(fresh.status || '');
+    const freshEventId = String(fresh.receivingEventId || '');
+    if (freshStatus === clickedStatus && freshEventId === clickedEventId) {
+      return { outcome: 'exact', group: fresh };
+    }
+    return { outcome: 'transitioned', group: fresh, fromStatus: clickedStatus, toStatus: freshStatus };
+  }
+
+  const CONFLICT_FALLBACK_MESSAGES = {
+    stale_item_status: 'สถานะรายการสินค้าในบิลนี้ถูกอัปเดตโดยผู้ใช้อื่นแล้ว กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก',
+    completed_item_requires_recall: 'รายการสินค้าในบิลนี้รับเข้าเสร็จสมบูรณ์แล้ว หากต้องการแก้ไขต้องดึงงานกลับก่อน',
+    expected_status_required: 'ข้อมูลสถานะรายการไม่สมบูรณ์ กรุณาโหลดข้อมูลล่าสุดแล้วลองใหม่อีกครั้ง'
+  };
+  const RAW_CONFLICT_PATTERN = /(stale_item_status|completed_item_requires_recall|expected_status_required)(?::([0-9a-f-]+))?/i;
+  const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+  function parseReceivingConflictError(res) {
+    if (!res || typeof res !== 'object') return { isStaleConflict: false, code: '', itemId: null, userMessage: '' };
+    const structuredCode = String(res.errorCode || res.conflictReason || res.reason || '').trim();
+    const rawMessage = String(res.message || res.error || '').trim();
+    const structuredMatch = RAW_CONFLICT_PATTERN.exec(structuredCode);
+    const messageMatch = RAW_CONFLICT_PATTERN.exec(rawMessage);
+    const matchedCode = (structuredMatch?.[1] || messageMatch?.[1] || '').toLowerCase();
+    if (!matchedCode) return { isStaleConflict: false, code: '', itemId: null, userMessage: '' };
+    const itemId = res.conflictItemId || structuredMatch?.[2] || messageMatch?.[2] || null;
+    const messageSafe = rawMessage && !RAW_CONFLICT_PATTERN.test(rawMessage) && !UUID_PATTERN.test(rawMessage);
+    const userMessage = messageSafe ? rawMessage : CONFLICT_FALLBACK_MESSAGES[matchedCode];
+    return { isStaleConflict: true, code: matchedCode, itemId, userMessage };
+  }
+
+  function serverError(form, message, action = null) {
     let notice = form.querySelector('.gr-server-error');
     if (!notice) {
       notice = document.createElement('p');
@@ -142,7 +203,21 @@
       notice.setAttribute('role', 'alert');
       form.querySelector('#gr-receiving-summary').insertAdjacentElement('beforebegin', notice);
     }
+    notice.innerHTML = '';
     notice.textContent = message;
+    if (action && action.label && typeof action.onClick === 'function') {
+      const textSpan = document.createElement('span');
+      textSpan.className = 'gr-server-error-text block';
+      textSpan.textContent = message;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'gr-server-error-action mt-2 inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-red-700 border border-red-300 hover:bg-red-50 transition';
+      btn.textContent = action.label;
+      btn.addEventListener('click', () => action.onClick());
+      notice.textContent = '';
+      notice.appendChild(textSpan);
+      notice.appendChild(btn);
+    }
   }
 
   function destinationSummary(row) {
@@ -344,5 +419,5 @@
     delete form.grValidationOptions;
     form.querySelector('.gr-server-error')?.remove();
   }
-  return { collectErrors, validate, enhance, reset, refreshSummary, refreshErrors, destinationSummary, itemStates, bindAutoFold, focusError, serverError };
+  return { collectErrors, validate, enhance, reset, refreshSummary, refreshErrors, destinationSummary, itemStates, bindAutoFold, focusError, serverError, resolveFreshReceivingGroup, parseReceivingConflictError };
 });
