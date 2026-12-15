@@ -565,6 +565,32 @@ test('HTTP 409 stale_item_status renders friendly Thai, clears cache & requestId
   }
 });
 
+test('stale direct PO warehouse preserves unsaved input until the operator reloads the moved bill', async () => {
+  for (const target of ['Draft GR', 'Pending Review', 'GR Completed']) {
+    const initial = makePoItem({ refPrUid: 'DIRECT', warehouse: 'W3' });
+    const rt = createRuntime({
+      initialPendingPOs: [initial], serverPendingPOs: [{ ...initial, warehouse: 'W5' }],
+      bulkHandler: async () => ({ ok: false, status: 409, payload: { success: false, reason: 'po_warehouse_stale' } })
+    });
+    rt.context.openReceivingDetail(0);
+    rt.rows()[0].querySelector('.po-qty').value = '42';
+    rt.rows()[0].querySelector('.po-loc-floor').value = '1';
+    rt.rows()[0].querySelector('.po-old-stock').value = '0';
+    rt.rows()[0].querySelector('.po-no-expiry').checked = true;
+    rt.getEl('r-remark').value = 'เก็บข้อมูลที่กรอกไว้';
+    await rt.context.submitReceiving({ preventDefault() {} }, target);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(rt.bulkCalls()[0].groupInfo.warehouse, 'W3', target);
+    assert.equal(rt.getEl('r-remark').value, 'เก็บข้อมูลที่กรอกไว้');
+    assert.equal(rt.rows()[0].querySelector('.po-qty').value, '42');
+    const banner = rt.getEl('form-receiving').querySelector('.gr-server-error');
+    assert.match(banner.textContent || banner.children.map(c => c.textContent).join(' '), /คลังในใบ PO เปลี่ยนแล้ว/);
+    await banner.querySelector('button').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(rt.context.currentActiveGroup?.warehouse, 'W5');
+  }
+});
+
 test('openReceivingDetailFresh handles split, completed/missing, Pending Review without approveGR, and read failure safely', async () => {
   const twoPending = [
     makePoItem({ uid: ITEM_UID, rowNumber: 1, status: 'Pending GR' }),
@@ -642,9 +668,18 @@ test('resume auto-refresh triggers on visibilitychange/pageshow with >=5s thrott
   assert.equal(rt.context.appData.grCompleted.length, 1);
 });
 
-test('delivery plan agenda buttons pass { refresh: true } and delayed 409 reload re-fetches fresh server state', async () => {
-  assert.match(html, /openReceivingDetail\(\$\{Number\(g\.index\)\},\s*\{\s*refresh:\s*true\s*\}\)/, 'delivery plan agenda must open bills with { refresh: true }');
-  assert.doesNotMatch(html, /onclick="openReceivingDetail\(\$\{Number\(g\.index\)\}\)"/, 'no delivery plan agenda button may bypass fresh open');
+test('calendar uses fresh open and delayed 409 reload re-fetches fresh server state', async () => {
+  const opened = [];
+  const calendar = { window: {}, esc: String, receivingStatusLabel: String, deliveryPlanReason: () => '',
+    openReceivingDetail: (index, options) => opened.push([index, options?.refresh]) };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'js/gr-delivery-calendar.js'), 'utf8'), calendar);
+  const target = { innerHTML: '', querySelector: () => null };
+  calendar.window.GrDeliveryCalendar.render(target, [{ index: 14, items: [{}], status: 'Pending GR' }]);
+  const click = dataset => target.onclick({ target: { closest: () => ({ dataset }) } });
+  click({ calTab: 'undated' });
+  assert.match(target.innerHTML, /data-cal-open="14"/);
+  click({ calOpen: '14' });
+  assert.deepEqual(opened, [[14, true]]);
 
   const initialPending = [makePoItem({ uid: ITEM_UID, status: 'Pending GR' })];
   const draftState = [makePoItem({ uid: ITEM_UID, status: 'Draft GR', receivingEventId: EVENT_DRAFT, receiverName: 'เอี้ยง' })];

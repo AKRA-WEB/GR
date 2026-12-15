@@ -1,8 +1,8 @@
 /**
  * ============================================================================
  * AKRA GR (GOODS RECEIPT) SUPABASE API CLIENT
- * Supabase is the canonical GR store. This browser client talks only to the
- * authenticated GR Edge Function and never receives a database credential.
+ * Supabase is the canonical GR store. PO warehouse moves use the PO Edge
+ * Function with the same signed Main session and mutation safeguards.
  * ============================================================================
  */
 
@@ -58,7 +58,8 @@
             let timedOut = false;
             const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, isRead ? 25000 : 35000);
             try {
-                const response = await fetch(API_URL, {
+                const endpoint = action === 'movePoWarehouse' ? API_URL.replace(/gr-api$/, 'po-api') : API_URL;
+                const response = await fetch(endpoint, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ action, data: data || {}, token }),

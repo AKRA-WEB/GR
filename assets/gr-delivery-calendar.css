@@ -1,0 +1,163 @@
+.gr-plan-count {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 8px;
+    padding: 6px 10px;
+    background: #f1f5f9;
+    color: #475569;
+}
+.gr-plan-confirmed { background: #e2f7ec; border-color: #a7e3c4; color: #06663a; }
+.gr-plan-partial { background: #fff3da; color: #914600; }
+.gr-plan-estimated { background: #eaf2ff; color: #1d4ed8; }
+.gr-plan-followup, .gr-cal-badge[data-source=followup], button.gr-followup-filter {
+    background: #ffedd5;
+    color: #9a3412;
+    border-color: #fdba74;
+}
+.gr-plan-followup strong { display: block; }
+button.gr-followup-filter {
+    border: 1px solid #fb923c;
+    border-radius: 9px;
+    min-height: 44px;
+    padding: 7px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+button.gr-followup-filter[hidden] { display: none; }
+button.gr-followup-filter:hover { background: #fed7aa; }
+button.gr-followup-filter:focus-visible { outline: 3px solid #1e40af; outline-offset: 2px; }
+button.gr-followup-filter[aria-pressed=true] { background: #c2410c; border-color: #9a3412; color: white; }
+button.gr-followup-filter[aria-pressed=true]::before { content: '✓ '; }
+#gr-plan-calendar {
+    container-type: inline-size;
+    min-width: 0;
+    color: #142c49;
+    background: #fff;
+    font-size: 15px;
+    line-height: 1.5;
+}
+#delivery-plan-summary #gr-plan-calendar button {
+    border: 1px solid #d6dfeb;
+    border-radius: 9px;
+    min-height: 42px;
+    padding: 6px 13px;
+    font: inherit;
+    font-weight: 600;
+    background: white !important;
+    color: #234364 !important;
+    cursor: pointer;
+    transform: none;
+}
+#delivery-plan-summary #gr-plan-calendar button:hover { background: #eff6ff !important; }
+#delivery-plan-summary #gr-plan-calendar button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: -3px; }
+#delivery-plan-summary #gr-plan-calendar button:disabled { opacity: .5; cursor: default; }
+.gr-cal-tabs, .gr-cal-toolbar, .gr-cal-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+.gr-cal-toolbar { justify-content: space-between; margin: 14px 0; }
+#gr-plan-calendar .gr-cal-month { font-weight: 700; font-size: 22px; }
+#gr-plan-calendar #gr-cal-selected { font-weight: 700; font-size: 17px; }
+#delivery-plan-summary #gr-plan-calendar [data-cal-tab][aria-pressed=true] {
+    color: #fff !important;
+    background: #1e40af !important;
+    border-color: #1e40af !important;
+}
+#delivery-plan-summary #gr-plan-calendar [data-cal-tab][aria-pressed=true]:focus-visible { outline-color: #fbbf24; }
+#delivery-plan-summary #gr-plan-calendar [data-cal-nav]:not([data-cal-nav=today]) { min-width: 42px; padding: 0 6px; font-size: 24px; line-height: 1; }
+#delivery-plan-summary #gr-plan-calendar [data-cal-filter] { color: #1d4ed8 !important; border-color: #bfdbfe !important; }
+.gr-cal-badge {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 5px;
+    padding: 3px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+.gr-cal-badge[data-source=confirmed] { color: #116037; background: #d9f7e5; }
+.gr-cal-badge[data-source=partial] { color: #854008; background: #fef3c7; }
+.gr-cal-badge[data-source=estimated_p75] { color: #173f95; background: #e2eeff; }
+.gr-cal-badge b { font-weight: 800; }
+.gr-cal-vendor { min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.gr-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid #dbe3ed;
+    background: #f1f5f9;
+}
+.gr-cal-weekday { padding: 8px 0; text-align: center; font-size: 14px; font-weight: 600; color: #475569; }
+#delivery-plan-summary #gr-plan-calendar .gr-cal-day {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    min-height: 96px;
+    border-radius: 0;
+    border-width: 1px 0 0 1px;
+    border-color: #e2e8f0 !important;
+    padding: 5px;
+    text-align: left;
+}
+#delivery-plan-summary #gr-plan-calendar .gr-cal-day[aria-pressed=true] {
+    background: #eff6ff !important;
+    box-shadow: inset 0 0 0 2px #2563eb;
+}
+.gr-cal-number { display: grid; width: 26px; height: 26px; place-content: center; border-radius: 50%; font-size: 15px; }
+.gr-cal-day[aria-current=date] .gr-cal-number { background: #1d4ed8; color: white; }
+.gr-cal-day .gr-cal-badge { width: 100%; }
+.gr-cal-detail { margin-top: 16px; }
+#delivery-plan-summary #gr-plan-calendar .gr-cal-order {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 32%) auto;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    padding: 12px;
+    width: 100%;
+    margin-bottom: 8px;
+}
+.gr-cal-order .gr-cal-badge { justify-self: start; }
+.gr-cal-reason, .gr-cal-meta, .gr-cal-empty { display: block; color: #52637a; font-size: 14px; font-weight: 400; }
+.gr-cal-empty { background: #f8fafc; border-radius: 10px; padding: 16px; }
+.gr-cal-link { color: #1d4ed8; font-size: 14px; }
+.gr-cal-nav { justify-content: flex-end; }
+@container (min-width: 1130px) {
+    .gr-cal-month-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 2.15fr) minmax(350px, 1fr);
+        gap: 20px;
+    }
+    .gr-cal-month-layout .gr-cal-detail { margin-top: 0; }
+    .gr-cal-month-layout .gr-cal-toolbar { min-height: 42px; }
+    #delivery-plan-summary #gr-plan-calendar .gr-cal-month-layout .gr-cal-order {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .gr-cal-month-layout .gr-cal-order > :first-child { grid-column: 1 / -1; }
+}
+@container (max-width: 690px) {
+    .gr-cal-vendor { display: none; }
+    #delivery-plan-summary #gr-plan-calendar .gr-cal-day { min-height: 65px; align-items: center; padding: 3px 1px; gap: 2px; }
+    .gr-cal-day .gr-cal-badge { justify-content: center; padding: 1px 0; font-size: 12px; gap: 2px; }
+    #delivery-plan-summary #gr-plan-calendar .gr-cal-order { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+    .gr-cal-order > :first-child { grid-column: 1 / -1; }
+    .gr-cal-order .gr-cal-link { align-self: end; }
+}
+@container (max-width: 450px) {
+    #gr-plan-calendar .gr-cal-month { font-size: 18px; }
+    #gr-plan-calendar #gr-cal-selected { font-size: 16px; }
+    #delivery-plan-summary #gr-plan-calendar [data-cal-tab] { padding: 5px; font-size: 14px; flex: 1; }
+    .gr-cal-tabs { align-items: stretch; gap: 4px; }
+    .gr-cal-toolbar { margin: 12px 0; }
+    .gr-cal-nav { gap: 4px; }
+    .gr-cal-number { font-size: 14px; width: 23px; height: 23px; }
+    .gr-cal-weekday { font-size: 13px; }
+}

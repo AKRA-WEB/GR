@@ -13,9 +13,9 @@
 
   <link rel="stylesheet" href="assets/bm-tokens.css?v=20261013.02">
   <link rel="stylesheet" href="tailwind.css?v=20261013.02">
-  <script src="js/supabase-gr-client.js?v=20261209.01" defer></script>
+  <script src="js/supabase-gr-client.js?v=20261215.01" defer></script>
   <script src="js/gr-expiry.js" defer></script>
-  <script src="js/gr-receiving-ux.js?v=20261209.01" defer></script>
+  <script src="js/gr-receiving-ux.js?v=20261215.01" defer></script>
   <link rel="stylesheet" href="assets/gr-receiving-ux.css?v=20261024.05">
   <script src="js/bm-date-display.js?v=20261013.02" defer></script>
   <!-- Lucide Icons -->
@@ -737,6 +737,10 @@
   <script src="js/gr-dashboard-v2.js?v=20261209.01" defer></script>
   <script src="js/gr-workflow-ui.js?v=20261024.05" defer></script>
   <link rel="stylesheet" href="assets/gr-workflow-ui.css?v=20261024.05">
+  <link rel="stylesheet" href="assets/gr-space-preparation.css?v=20261215.01">
+  <script src="js/gr-space-preparation.js?v=20261215.01" defer></script>
+  <link rel="stylesheet" href="assets/gr-delivery-calendar.css?v=20261215.03">
+  <script src="js/gr-delivery-calendar.js?v=20261215.03" defer></script>
 </head>
 <body class="gr-shell text-gray-800 antialiased h-screen flex flex-col leading-relaxed loading-active">
 
@@ -810,9 +814,17 @@
             </select>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2"><button type="button" id="gr-clear-list-filters" class="gr-reset-filters" onclick="clearReceivingFilters()" hidden>ล้างตัวกรองทั้งหมด</button><button type="button" class="gr-reset-filters" onclick="openDeliveryPlanView()">แผนสินค้าเข้า</button><button type="button" class="gr-reset-filters" onclick="openVendorLeadtimeDashboard(); switchVendorLeadtimeTab('bills')">ดูประวัติบิลสำเร็จ</button></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="gr-followup-filter" class="gr-followup-filter" onclick="setDeliveryPlanFilter('followup')" aria-pressed="false" hidden>เลยวันคาดการณ์ · รอติดตาม</button>
+            <button type="button" id="gr-clear-list-filters" class="gr-reset-filters" onclick="clearReceivingFilters()" hidden>ล้างตัวกรองทั้งหมด</button>
+            <button type="button" class="gr-reset-filters" onclick="openDeliveryPlanView()">แผนสินค้าเข้า</button>
+            <button type="button" class="gr-reset-filters" onclick="openVendorLeadtimeDashboard(); switchVendorLeadtimeTab('bills')">ดูประวัติบิลสำเร็จ</button>
+          </div>
 
+          <div id="gr-prep-filters" role="group" aria-label="กรองสถานะการเตรียมพื้นที่" hidden></div>
           <div id="wh-chips" class="gr-warehouse-chips flex flex-wrap gap-2 mb-5 px-1"></div>
+          <div id="gr-prep-retry" role="status" hidden>ยังยืนยันสถานะล่าสุดไม่ได้ <button type="button" class="gr-reset-filters" onclick="openReceiving(true)">โหลดข้อมูลล่าสุด</button></div>
+          <dialog id="gr-prep-dialog" aria-labelledby="gr-prep-title"></dialog>
 
           <div id="gr-load-error" class="gr-load-error hidden" role="alert"></div>
 
@@ -825,7 +837,7 @@
 
         <section id="delivery-plan-view" class="gr-secondary-view hidden" aria-label="แผนสินค้าเข้า">
           <h2 class="gr-view-title">แผนสินค้าเข้า</h2>
-          <p class="text-sm text-slate-600 mb-4">กำหนดรับของงานที่ยังไม่เสร็จ · เลือกวันเพื่อดูบิล</p>
+          <p class="text-sm text-slate-600 mb-4">เลือกวันที่เพื่อดูบิล · วันคาดการณ์ใช้ประวัติรับครั้งแรกของผู้ขาย และอาจเปลี่ยนเมื่อผู้ขายยืนยัน</p>
           <div id="delivery-plan-summary" class="gr-delivery-summary mb-5"></div>
         </section>
         <!-- Comprehensive GR Dashboard & Analytics Section -->
@@ -1201,7 +1213,7 @@
   </div>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261214.01';
+    const CURRENT_VERSION = '20261215.03';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -1656,6 +1668,7 @@
         return result;
     }
     function showGRAuthFailure(error) {
+        window.GrSpacePreparation?.invalidate();
         const state = grErrorState(error) || { title: 'ตรวจสอบสิทธิ์ไม่สำเร็จ', body: 'กรุณาลองอีกครั้ง ถ้ายังไม่ได้ให้แจ้งผู้ดูแล', action: 'ลองอีกครั้ง', type: 'server' };
         UI.showError(state.body);
         document.getElementById('error-title').innerText = state.title;
@@ -1872,7 +1885,11 @@
             });
             window.AkraModule?.watchSession?.({appId:'app-gr', user:window.appSession, token:window.appSession?.token,
                 invalidated:() => { invalidateGRAuthStartup(); window.appSession = null; showGRAuthFailure({ reason: 'session_changed' }); },
-                refreshed:token => { grAppendReviewSnapshot = null; if (window.appSession) window.appSession.token = token; }
+                refreshed:token => {
+                    grAppendReviewSnapshot = null;
+                    if (window.appSession) window.appSession.token = token;
+                    if (!window.GrSpacePreparation?.isCurrentOwner()) window.GrSpacePreparation?.invalidate();
+                }
             });
             if (!window.AkraModule?.embedded) window.addEventListener('storage', event => {
                 if (event.key !== null && event.key !== APP_CONFIG.STORAGE_KEY) return;
@@ -2029,7 +2046,7 @@
         return (items || []).map(item => ({ uid: item.uid, poId: item.poId || '', status: item.status,
             receivingEventId: item.receivingEventId || '' })).sort((a, b) => String(a.uid).localeCompare(String(b.uid)));
     }
-    function isGRAppendReviewOwnerCurrent(snapshot) {
+    function isGRSessionOwnerCurrent(snapshot) {
         try {
             return !!snapshot?.owner && !!snapshot.scope && window.appSession === snapshot.owner && getSessionToken() === snapshot.token
                 && grSessionCacheScope() === snapshot.scope && window.AkraModule?.sessionStamp?.() === snapshot.stamp;
@@ -2037,7 +2054,7 @@
     }
     function isCurrentGRAppendReviewSnapshot(group) {
         const snapshot = grAppendReviewSnapshot;
-        if (!snapshot || !isGRAppendReviewOwnerCurrent(snapshot) || snapshot.generation !== grActiveDataRequestGeneration
+        if (!snapshot || !isGRSessionOwnerCurrent(snapshot) || snapshot.generation !== grActiveDataRequestGeneration
             || group !== snapshot.group || JSON.stringify(grAppendReviewTarget(group)) !== JSON.stringify(snapshot.target)
             || JSON.stringify(grAppendReviewRows(group.items)) !== snapshot.rows) return false;
         const loadedPending = (appData.pendingPOs || []).filter(item => item.poId === snapshot.target.poId && item.status === 'Pending GR');
@@ -2244,7 +2261,13 @@
     function mergeDeliveryPlanningIntoPendingPOs(planByUid) {
         (appData.pendingPOs || []).forEach(item => {
             const plan = (planByUid && planByUid[item.uid]) || null;
-            if (!plan) {
+            // A warm plan may predate an order edit or a first receipt.
+            const stale = plan?.basisPoId && (item.poId !== plan.basisPoId || item.vendor !== plan.basisVendor
+                || item.poDate !== plan.basisPoDate || item.status !== plan.basisStatus
+                || (item.expectedDate || '') !== (plan.expectedDate || '')
+                || (plan.planSource === 'estimated_p75' && grDeliveryPlanningSnapshot?.revisions?.get(item.uid) !== item.spacePreparation?.sourceRevision));
+            if (!plan || stale || (plan.planSource === 'estimated_p75' && (item.status !== 'Pending GR' || item.expectedDate))) {
+                if (stale) grDeliveryPlanningSnapshot?.knownUids?.delete(item.uid);
                 for (const field of ['plannedDate','planSource','planReason','confirmationSource','historyPeriodDays','daysUntil','isPlanOverdue','vendorAvgLeadDays','vendorP75LeadDays','vendorLeadSampleCount','vendorLeadConfidence']) delete item[field];
                 return;
             }
@@ -2256,8 +2279,8 @@
             item.historyPeriodDays = plan.historyPeriodDays || null;
             item.daysUntil = plan.daysUntil;
             item.isPlanOverdue = !!plan.isPlanOverdue;
-            item.vendorAvgLeadDays = plan.vendorAvgLeadDays || '';
-            item.vendorP75LeadDays = plan.vendorP75LeadDays || '';
+            item.vendorAvgLeadDays = plan.vendorAvgLeadDays ?? '';
+            item.vendorP75LeadDays = plan.vendorP75LeadDays ?? '';
             item.vendorLeadSampleCount = plan.vendorLeadSampleCount || 0;
             item.vendorLeadConfidence = plan.vendorLeadConfidence || 'none';
         });
@@ -2285,6 +2308,14 @@
             grDeliveryPlanRenderPending = true;
             const planView = document.getElementById('delivery-plan-view');
             if (planView && !planView.classList.contains('hidden')) renderDeliveryPlanSummary();
+            // Re-grouping may reorder cards. Match the exact open row and leave the receiving form intact.
+            const detail = document.getElementById('receiving-detail-view');
+            const target = document.getElementById('gr-detail-delivery-estimate');
+            if (target && detail && !detail.classList.contains('hidden') && !grDeliveryPlanningLoading) {
+                const first = currentActiveGroup?.items?.[0];
+                const fresh = first && groupedPOs.find(group => group.items.includes(first));
+                if (fresh && fresh.status !== 'GR Completed') target.innerHTML = deliveryPlanDetail(fresh);
+            }
         }
     }
     function retryGRDeliveryPlanning() {
@@ -2322,7 +2353,10 @@
                     || !response.planByUid || typeof response.planByUid !== 'object' || Array.isArray(response.planByUid)) throw new Error('invalid_delivery_planning_response');
                 perfLog('delivery planning background fetch', fetchStart);
                 if (response.serverTimings) perfLog('delivery planning server timings: ' + JSON.stringify(response.serverTimings), fetchStart);
-                grDeliveryPlanningSnapshot = {scope, summary:response.deliveryPlanning, plans:response.planByUid, knownUids:new Set(itemUids(appData.pendingPOs))};
+                grDeliveryPlanningSnapshot = {
+                    scope, summary:response.deliveryPlanning, plans:response.planByUid, knownUids:new Set(itemUids(appData.pendingPOs)),
+                    revisions: new Map(appData.pendingPOs.map(item => [item.uid, item.spacePreparation?.sourceRevision]))
+                };
                 restoreGRDeliveryPlanning();
                 grDeliveryPlanningActiveGeneration = activeGeneration;
                 groupPendingPOs();
@@ -2542,9 +2576,11 @@
         showView('delivery-plan-view');
         isDeliveryPlanVisible = true;
         renderDeliveryPlanSummary();
+        if (!grDeliveryPlanningError) loadGRDeliveryPlanningBackground();
     }
 
     function clearReceivingFilters() {
+        window.GrSpacePreparation?.resetFilter();
         document.getElementById('r-search-input').value = '';
         document.getElementById('r-status-filter').value = '';
         document.getElementById('r-warehouse-filter').value = '';
@@ -2648,14 +2684,13 @@
         }
         return `${base} border`;
     }
-    function renderWarehouseChips() {
+    function renderWarehouseChips(defaultListGroups = getFilteredReceivingGroups(true)) {
         var container = document.getElementById('wh-chips');
         if (!container) return;
         var active = document.getElementById('r-warehouse-filter').value;
         var counts = {};
         GR_WAREHOUSES.forEach(function (w) { counts[w] = 0; });
         var total = 0;
-        var defaultListGroups = getFilteredReceivingGroups(true);
         defaultListGroups.forEach(function (g) {
             if (counts[g.warehouse] === undefined) counts[g.warehouse] = 0;
             counts[g.warehouse]++;
@@ -2664,7 +2699,7 @@
         var badge = function (n) { return `<span class="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] bg-black/10">${n}</span>`; };
         var html = `<span class="w-full text-sm text-slate-600">จำนวนบิลตามการค้นหาและสถานะ ก่อนเลือกคลัง</span><button type="button" aria-pressed="${active === ''}" onclick="setWarehouseFilter('')" class="${chipCls(active === '')}">ทั้งหมด${badge(total)}</button>`;
         GR_WAREHOUSES.forEach(function (w) {
-            html += `<button type="button" aria-pressed="${active === w}" onclick="setWarehouseFilter('${w}')" class="${chipCls(active === w, w)}" style="${getWarehouseChipStyle(w, active === w)}">${w}${badge(counts[w] || 0)}</button>`;
+            html += `<button type="button" data-gr-wh="${w}" aria-pressed="${active === w}" onclick="setWarehouseFilter('${w}')" class="${chipCls(active === w, w)}" style="${getWarehouseChipStyle(w, active === w)}">${w}${badge(counts[w] || 0)}</button>`;
         });
         container.innerHTML = html;
     }
@@ -2682,38 +2717,34 @@
             return g.status !== 'GR Completed'; // match default hidden-completed list view
         }));
     }
-    function getDeliveryPlanGroups() {
-        return getActiveReceivingBillGroups().filter(function (g) { return g.plannedDate; });
+    function needsDeliveryFollowUp(group) {
+        return group.status === 'Pending GR' && group.planSource === 'estimated_p75'
+            && !!group.plannedDate && group.daysUntil < 0 && !isGRDeliveryPlanUnknown(group);
     }
-    function formatCalendarDate(offset) {
-        var date = new Date();
-        date.setHours(0, 0, 0, 0);
-        date.setDate(date.getDate() + offset);
-        return {
-            label: offset === 0 ? 'วันนี้' : date.toLocaleDateString('th-TH', { weekday: 'short' }),
-            shortDate: date.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit' })
-        };
+    function isConfirmedDeliveryOverdue(group) {
+        return (group.planSource === 'confirmed' || group.planSource === 'partial') && group.isPlanOverdue;
     }
-    function deliveryPlanTone(group) {
-        return group.planSource === 'confirmed' || group.planSource === 'partial' ? group.planSource : (group.plannedDate ? 'estimated' : 'none');
+    // A bill may have different confirmed dates. Each day opens the same whole
+    // receiving card. Header counters continue to count that card only once.
+    function deliveryCalendarEntries(groups) {
+        return groups.flatMap(group => {
+            if (needsDeliveryFollowUp(group)) return [{ ...group, followUp: true }];
+            if (!group.plannedDate || group.planSource === 'estimated_p75') return [group];
+            const dates = new Map();
+            for (const item of group.items) {
+                if (item.planSource !== 'confirmed' || !item.expectedDate) continue;
+                if (!dates.has(item.expectedDate)) dates.set(item.expectedDate, []);
+                dates.get(item.expectedDate).push(item);
+            }
+            return Array.from(dates, ([plannedDate, items]) => ({
+                ...group, plannedDate, items, daysUntil: items[0].daysUntil
+            }));
+        });
     }
-    function calendarDayClass(active) {
-        return active
-            ? 'border-brand-orange bg-brand-orangeLight shadow-sm'
-            : 'border-gray-200 bg-white hover:border-brand-orange/50 hover:bg-brand-orangeLight/30';
-    }
-    function renderCalendarPills(dayGroups) {
-        if (!dayGroups.length) {
-            return '<span class="text-[10px] text-gray-400">ไม่มีแผน</span>';
-        }
-        return dayGroups.slice(0, 2).map(function (group) {
-            var isConfirmed = ['confirmed','partial'].includes(deliveryPlanTone(group));
-            var cls = isConfirmed
-                ? 'bg-red-50 text-red-700 border-red-100'
-                : 'bg-blue-50 text-brand-blue border-brand-blueLight';
-            var label = group.planSource === 'partial' ? 'ยืนยันบางรายการ' : isConfirmed ? 'ยืนยัน' : 'คาดการณ์';
-            return `<span class="block truncate rounded-md border px-1.5 py-0.5 ${cls}">${esc(label)} · ${esc(group.vendor || '-')}</span>`;
-        }).join('') + (dayGroups.length > 2 ? `<span class="block text-[10px] font-bold text-gray-500">+${dayGroups.length - 2} บิล</span>` : '');
+    function billScheduledOn(group, offset) {
+        const matches = row => row.plannedDate && row.daysUntil != null && row.daysUntil !== ''
+            && Number(row.daysUntil) === Number(offset);
+        return matches(group) || group.items.some(item => item.planSource === 'confirmed' && matches(item));
     }
     function clearDeliveryPlanFilter() {
         deliveryPlanFilter = '';
@@ -2723,15 +2754,13 @@
     function setDeliveryPlanFilter(filter) {
         deliveryPlanFilter = deliveryPlanFilter === filter ? '' : filter;
         deliveryPlanDayOffset = null;
+        if (deliveryPlanFilter === 'followup') document.getElementById('r-status-filter').value = '';
         renderPOListForReceiving();
         showView('receiving-list-view');
     }
     function setDeliveryPlanDayFilter(offset) {
         offset = Number(offset);
-        if (deliveryPlanFilter === 'day' && deliveryPlanDayOffset === offset) {
-            clearDeliveryPlanFilter();
-            return;
-        }
+        if (!Number.isInteger(offset)) return;
         deliveryPlanFilter = 'day';
         deliveryPlanDayOffset = offset;
         renderPOListForReceiving();
@@ -2742,78 +2771,58 @@
         renderDeliveryPlanSummary();
     }
     function renderDeliveryPlanSummary() {
-        var container = document.getElementById('delivery-plan-summary');
+        const container = document.getElementById('delivery-plan-summary');
         if (!container) return;
-        var activeGroups = getActiveReceivingBillGroups();
-        var planGroups = getDeliveryPlanGroups();
-        var overdue = activeGroups.filter(function (g) { return g.isPlanOverdue; }).length;
-        var confirmed = planGroups.filter(function (g) { return g.planSource === 'confirmed'; }).length;
-        var partial = planGroups.filter(function (g) { return g.planSource === 'partial'; }).length;
-        var estimated = planGroups.filter(function (g) { return g.planSource === 'estimated_p75'; }).length;
-        var summary = (appData.deliveryPlanning || {});
-        var calendarHtml = '';
-        for (var offset = 0; offset < 14; offset++) {
-            var meta = formatCalendarDate(offset);
-            var dayGroups = planGroups.filter(function (g) { return g.daysUntil !== null && g.daysUntil !== undefined && g.daysUntil !== '' && Number(g.daysUntil) === offset; });
-            var confirmedCount = dayGroups.filter(function (g) { return g.planSource === 'confirmed' || g.planSource === 'partial'; }).length;
-            var estimatedCount = dayGroups.length - confirmedCount;
-            var active = deliveryPlanFilter === 'day' && deliveryPlanDayOffset === offset;
-            calendarHtml += `
-                <button type="button" onclick="setDeliveryPlanDayFilter(${offset})" aria-pressed="${active ? 'true' : 'false'}" class="text-left rounded-xl border p-2 min-h-[112px] transition active:scale-[0.99] ${calendarDayClass(active)}">
-                    <span class="flex items-start justify-between gap-2">
-                        <span>
-                            <span class="block text-[11px] font-bold text-gray-800">${esc(meta.label)}</span>
-                            <span class="block text-[11px] text-gray-500">${esc(meta.shortDate)}</span>
-                        </span>
-                        <span class="text-[11px] font-bold text-gray-700 bg-gray-50 border border-gray-100 rounded-full px-2 py-0.5">${dayGroups.length}</span>
-                    </span>
-                    <span class="mt-2 flex flex-wrap gap-1 text-[10px]">
-                        ${confirmedCount ? `<span class="rounded-full bg-red-50 text-red-700 border border-red-100 px-1.5 py-0.5">ยืนยัน ${confirmedCount}</span>` : ''}
-                        ${estimatedCount ? `<span class="rounded-full bg-blue-50 text-brand-blue border border-brand-blueLight px-1.5 py-0.5">คาดการณ์ ${estimatedCount}</span>` : ''}
-                    </span>
-                    <span class="mt-2 block space-y-1 text-[10px]">${renderCalendarPills(dayGroups)}</span>
-                </button>`;
+        const groups = getActiveReceivingBillGroups();
+        const confirmed = groups.filter(g => g.planSource === 'confirmed').length;
+        const partial = groups.filter(g => g.planSource === 'partial').length;
+        const estimated = groups.filter(g => g.planSource === 'estimated_p75').length;
+        const dated = confirmed + partial + estimated;
+        const overdue = groups.filter(isConfirmedDeliveryOverdue).length;
+        const followUp = groups.filter(needsDeliveryFollowUp).length;
+        const tracking = deliveryPlanFilter === 'followup';
+        const followUpText = `เลยวันคาดการณ์ · รอติดตาม ${followUp} บิล`;
+        const listButton = document.getElementById('gr-followup-filter');
+        if (listButton) {
+            listButton.hidden = !tracking && (!grDeliveryPlanningLoaded || !followUp);
+            listButton.ariaPressed = String(tracking);
+            listButton.textContent = followUpText;
         }
+        const unavailable = appData.deliveryPlanning?.evidenceStatus === 'unavailable';
         container.innerHTML = `
             <div class="bg-white border border-gray-200 rounded-2xl p-3 shadow-sm">
-                <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                    <div>
-                        <h3 class="text-sm font-bold text-gray-800 flex items-center gap-1.5"><i data-lucide="calendar-days" class="w-4 h-4 text-brand-orange"></i> แผนรับสินค้า</h3>
-                        <p class="text-sm text-gray-600">วันที่ผู้ขายยืนยันมาก่อนเสมอ · การคาดการณ์เป็นวันรับครั้งแรก ไม่ใช่คำยืนยันว่าสินค้าจะครบทั้งบิล</p>
-                        <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                            ${!grDeliveryPlanningLoaded ? `<span class="text-gray-600">${grDeliveryPlanningError ? 'ยังโหลดแผนไม่สำเร็จ' : 'กำลังโหลด...'}</span>` : `
-                            <span class="inline-flex items-center gap-1 text-red-700">ยืนยันครบ ${esc(confirmed)} บิล · ยืนยันบางรายการ ${esc(partial)} บิล</span>
-                            <span class="inline-flex items-center gap-1 text-brand-blue"><span class="w-2 h-2 rounded-full bg-brand-blue"></span> คาดการณ์ ${esc(estimated)}</span>
-                            <span class="text-gray-600">ยังไม่มีวันเข้า ${esc(activeGroups.length - planGroups.length)} บิล</span>
-                            `}
-                        </div>
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <div class="flex items-center flex-wrap gap-2 text-sm font-bold">
+                        ${grDeliveryPlanningLoaded ? `
+                            <span class="gr-plan-count gr-plan-confirmed">✓ ยืนยันแล้ว ${confirmed} บิล</span>
+                            ${partial ? `<span class="gr-plan-count gr-plan-partial">◐ ยืนยันบางรายการ ${partial} บิล</span>` : ''}
+                            <span class="gr-plan-count gr-plan-estimated">≈ คาดการณ์ ${estimated} บิล</span>
+                            ${followUp || tracking ? `<button type="button" class="gr-followup-filter" onclick="setDeliveryPlanFilter('followup')" aria-pressed="${tracking}">${followUpText}</button>` : ''}
+                            <span class="gr-plan-count">ยังไม่ระบุวัน ${groups.length - dated} บิล</span>
+                        ` : '<span>แผนรับสินค้า</span>'}
                     </div>
-                    <div class="flex items-center gap-2">
-                        ${deliveryPlanFilter ? `<button type="button" onclick="clearDeliveryPlanFilter()" class="px-3 py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 bg-white hover:border-brand-orange/50">ล้างตัวกรอง</button>` : ''}
-                        <button type="button" onclick="toggleDeliveryPlanVisibility()" aria-expanded="${isDeliveryPlanVisible ? 'true' : 'false'}" aria-controls="delivery-plan-calendar-body" class="px-3 py-2 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-gray-50 hover:bg-white hover:border-brand-orange/50">
-                            ${isDeliveryPlanVisible ? 'ซ่อนแผนรับสินค้า' : 'เปิดแผนรับสินค้า'}
-                        </button>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        ${overdue && grDeliveryPlanningLoaded ? `<button type="button" onclick="setDeliveryPlanFilter('overdue')" aria-pressed="${deliveryPlanFilter === 'overdue'}" class="gr-reset-filters">เลยวันยืนยัน ${overdue} บิล</button>` : ''}
+                        ${deliveryPlanFilter ? '<button type="button" onclick="clearDeliveryPlanFilter()" class="gr-reset-filters">ล้างตัวกรองวัน</button>' : ''}
+                        <button type="button" onclick="toggleDeliveryPlanVisibility()" aria-expanded="${isDeliveryPlanVisible}" aria-controls="delivery-plan-calendar-body" class="gr-reset-filters">${isDeliveryPlanVisible ? 'ซ่อนปฏิทิน' : 'แสดงปฏิทิน'}</button>
                     </div>
                 </div>
                 ${grDeliveryPlanningError ? `<div id="gr-delivery-plan-error" role="${grDeliveryPlanningError.type === 'cancelled' ? 'status' : 'alert'}" class="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700"><strong>${esc(grDeliveryPlanningError.title)}</strong><p>${esc(grDeliveryPlanningError.body)}</p>${grDeliveryPlanningLoaded ? '<p class="mt-1">แสดงแผนที่โหลดไว้ก่อนหน้านี้</p>' : ''}<button type="button" onclick="retryGRDeliveryPlanning()" style="min-height:44px" class="mt-2 px-3 py-2 rounded-lg border border-gray-300 bg-white font-bold">${esc(grDeliveryPlanningError.action || 'ลองอีกครั้ง')}</button></div>` : ''}
                 <div id="delivery-plan-calendar-body" class="${isDeliveryPlanVisible ? '' : 'hidden'} mt-3">
-                    ${!grDeliveryPlanningLoaded ? `<div class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-6 text-center text-sm text-gray-600">${grDeliveryPlanningLoading || !grDeliveryPlanningError ? 'กำลังโหลดแผนรับสินค้า...' : 'ยังไม่มีข้อมูลแผนรับสินค้าที่โหลดสำเร็จ'}</div>` : `
-                    ${overdue ? `<button type="button" onclick="setDeliveryPlanFilter('overdue')" aria-pressed="${deliveryPlanFilter === 'overdue' ? 'true' : 'false'}" class="mb-3 w-full rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${deliveryPlanFilter === 'overdue' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-white text-gray-600 border-gray-200 hover:border-red-200'}">มีบิลเลยแผน ${overdue} บิล</button>` : ''}
-                    ${summary.population === 'active_items' ? `<p class="text-sm text-gray-700 mb-3">งานคงค้าง ${esc(summary.pendingItemCount)} รายการ · มีวันยืนยัน ${esc(summary.confirmedCount)} · ยังไม่มีวันยืนยัน ${esc(summary.unplannedItemCount)}<br>${summary.evidenceStatus === 'unavailable' ? 'ยังโหลดข้อมูลประวัติประกอบการประเมินไม่สำเร็จ' : `ประวัติรับครั้งแรก ${esc(summary.sampleCount)} PO อิสระ ใน ${esc(summary.historyPeriodDays)} วัน · จำนวนประวัติไม่ใช่ค่าความแม่นยำ`}</p>` : ''}
-                    ${summary.modelStatus === 'validation_pending' ? '<p class="text-sm text-gray-700 mb-3">ยังไม่มีค่าคาดการณ์ที่ผ่านการตรวจสอบ หากยังไม่มีวันเข้า ให้ตรวจสอบกับผู้ขาย</p>' : ''}
-                    ${!activeGroups.length ? '<p class="text-sm text-gray-700">ไม่มีงานรับสินค้าคงค้าง</p>' : !planGroups.length ? '<p class="text-sm text-gray-700">มีงานรอรับ แต่ยังไม่มีวันที่ใช้จัดลงปฏิทิน ดูเหตุผลในแต่ละบิลด้านล่าง</p>' : ''}
-                    <label class="gr-plan-mobile-day">ดูบิลตามวัน<select class="input-field" aria-label="เลือกวันดูบิลรับสินค้า" onchange="if(this.value!=='')setDeliveryPlanDayFilter(Number(this.value))"><option value="">เลือกวันใน 14 วันข้างหน้า</option>${Array.from({length:14},(_,i)=>`<option value="${i}">${esc(formatCalendarDate(i).label)} ${esc(formatCalendarDate(i).shortDate)}</option>`).join('')}</select></label>
-                    <div class="gr-plan-calendar grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 ${!planGroups.length ? 'hidden' : ''}">
-                        ${calendarHtml}
-                    </div>
-                    <div class="gr-plan-agenda" aria-label="รายการแผนรับสินค้า">
-                      ${activeGroups.slice().sort((a,b) => (a.plannedDate ? Number(a.daysUntil) : Infinity) - (b.plannedDate ? Number(b.daysUntil) : Infinity)).map(g => `<button type="button" onclick="openReceivingDetail(${Number(g.index)}, { refresh: true })"><strong>${esc(g.poNumber || '-')} · ${esc(g.vendor || '-')}</strong><span>${esc(receivingStatusLabel(g.status))} · คลังตาม PO ${esc(g.warehouse || '-')} · ${esc(g.totalItemCount || g.items.length)} รายการ</span>${deliveryPlanBadge(g)}${!g.plannedDate ? `<span>${esc(deliveryPlanReason(g))}</span>` : ''}</button>`).join('')}
-                    </div>
+                    ${!grDeliveryPlanningLoaded ? `<p class="text-sm text-gray-600">${grDeliveryPlanningLoading || !grDeliveryPlanningError ? 'กำลังโหลดแผนรับสินค้า...' : 'ยังไม่มีข้อมูลแผนรับสินค้าที่โหลดสำเร็จ'}</p>` : `
+                        ${unavailable ? '<p class="text-sm text-gray-700 mb-3">โหลดประวัติผู้ขายไม่สำเร็จ แสดงเฉพาะวันยืนยัน <button type="button" class="gr-reset-filters" onclick="loadGRDeliveryPlanningBackground(true)">ลองอีกครั้ง</button></p>' : ''}
+                        ${!groups.length ? '<p>ไม่มีงานรับสินค้าคงค้าง</p>' : !dated ? '<p>มีงานรอรับ แต่ยังไม่มีวันที่ใช้จัดลงปฏิทิน</p>' : ''}
+                        <div id="gr-plan-calendar"></div>
                     `}
                 </div>
             </div>
         `;
-        lucide.createIcons({ root: container });
+        if (isDeliveryPlanVisible && grDeliveryPlanningLoaded && !document.getElementById('delivery-plan-view')?.classList.contains('hidden')) {
+            const calendar = document.getElementById('gr-plan-calendar');
+            if (calendar && window.GrDeliveryCalendar) {
+                window.GrDeliveryCalendar.render(calendar, deliveryCalendarEntries(groups));
+            }
+        }
     }
     function isGRDeliveryPlanUnknown(group) {
         return group.status !== 'GR Completed' && grDeliveryPlanningLoaded && grDeliveryPlanningSnapshot?.knownUids
@@ -2837,12 +2846,34 @@
         return 'ข้อมูลไม่พอ';
     }
     function deliveryPlanReason(group) {
-        const reason = group.planReason || (group.items || []).find(item => item.planReason)?.planReason;
-        if (reason === 'history_unavailable') return 'ยังโหลดประวัติประกอบการประเมินไม่สำเร็จ';
-        if (reason === 'receiving_in_progress') return 'กำลังบันทึกหรือตรวจรับ ไม่ใช้วันคาดการณ์รับครั้งแรกแทนวันรับส่วนที่เหลือ';
-        if (reason === 'insufficient_history') return 'ยังไม่มีวันยืนยัน และประวัติส่งของที่ใช้ประเมินยังน้อย';
-        if (reason === 'model_not_validated') return 'ยังไม่มีวันยืนยัน และค่าคาดการณ์ยังไม่ผ่านการตรวจสอบ';
-        return 'ยังไม่มีวันที่ยืนยันหรือข้อมูลที่ใช้ประเมินได้';
+        if (isGRDeliveryPlanUnknown(group)) return 'รอโหลดกำหนดรับของบิลนี้';
+        if (!grDeliveryPlanningLoaded) return grDeliveryPlanningError ? 'โหลดแผนรับไม่สำเร็จ กรุณารีเฟรช' : 'กำลังโหลดแผนรับสินค้า…';
+        const reason = group.planReason || group.items?.find(item => item.planReason)?.planReason;
+        if (reason === 'receiving_in_progress' || ['Draft GR','Draft','Pending Review'].includes(group.status)) {
+            return 'เริ่มรับสินค้าแล้ว ตรวจสอบกำหนดส่งที่เหลือกับผู้ขาย';
+        }
+        if (reason === 'history_unavailable') return 'โหลดประวัติผู้ขายไม่สำเร็จ กรุณารีเฟรชแผนสินค้าเข้า';
+        if (reason === 'history_ineligible' || reason === 'invalid_po_date') return 'ตรวจสอบวันสั่งซื้อและประวัติรับของบิลนี้กับฝ่ายจัดซื้อ';
+        if (reason === 'insufficient_history') {
+            const count = Number(group.vendorLeadSampleCount || 0);
+            return `มีประวัติรับครั้งแรก ${count} บิล ต้องมีอย่างน้อย ${appData.deliveryPlanning?.minimumSamples || 3} บิลจึงจะคาดการณ์ได้`;
+        }
+        return 'รอผู้ขายยืนยันวันส่งสินค้า';
+    }
+    function deliveryPlanDetail(group) {
+        if (!group.plannedDate) return `<p class="mt-1 text-sm text-gray-700">${esc(deliveryPlanReason(group))}</p>`;
+        const estimated = group.planSource === 'estimated_p75';
+        const sample = group.items?.find(item => item.planSource === 'estimated_p75') || group;
+        const lead = sample.vendorP75LeadDays;
+        const counts = sample.vendorLeadSampleCount;
+        const basis = estimated && counts && lead !== '' && lead != null
+            ? `<p class="text-sm mt-2">ประวัติรับครั้งแรกจากผู้ขายรายนี้ ${esc(counts)} บิล ใน ${esc(sample.historyPeriodDays || 365)} วัน${sample.vendorLeadConfidence === 'limited' ? ' · ประวัติยังน้อย' : ''}</p>
+               <p class="text-sm">ระยะเวลาที่ใช้คาดการณ์ ${esc(lead)} วันนับจากวันสั่งซื้อ</p>` : '';
+        const moreDates = !estimated ? deliveryCalendarEntries([group]).filter(row => row.plannedDate !== group.plannedDate)
+            .sort((a, b) => a.daysUntil - b.daysUntil) : [];
+        return `<div class="mt-1">${deliveryPlanBadge(group)}</div>${basis}
+            ${estimated ? '<p class="mt-1 text-sm font-medium">ใช้เตรียมพื้นที่เบื้องต้น รอผู้ขายยืนยันวันส่ง</p>' : ''}
+            ${moreDates.length ? `<p class="mt-1 text-sm">กำหนดรับเพิ่มเติม ${moreDates.map(g => esc(displayGRDate(g.plannedDate))).join(' · ')}</p>` : ''}`;
     }
     function deliveryPlanBadge(group) {
         if (!grDeliveryPlanningLoaded && grDeliveryPlanningError) return '<span class="text-sm text-gray-600">ยังโหลดแผนรับสินค้าไม่สำเร็จ</span>';
@@ -2856,7 +2887,13 @@
                 <span class="font-medium opacity-80"> · วันแรกที่ยืนยัน ${esc(displayGRDate(group.plannedDate))} · ยังไม่ใช่วันครบทั้งบิล</span>
             </div>`;
         }
-        var cls = group.planSource === 'confirmed' ? 'bg-red-50 text-red-700 border-red-100' : 'bg-blue-50 text-brand-blue border-brand-blueLight';
+        if (needsDeliveryFollowUp(group)) {
+            return `<div class="gr-plan-followup border px-2 py-1 rounded-lg text-sm">
+                <strong>เลยวันคาดการณ์ · รอติดตาม</strong>
+                <span>คาดว่าจะรับ ${esc(displayGRDate(group.plannedDate))} · ผ่านมา ${Math.abs(group.daysUntil)} วัน</span>
+            </div>`;
+        }
+        var cls = group.planSource === 'confirmed' ? 'gr-plan-confirmed' : 'bg-blue-50 text-brand-blue border-brand-blueLight';
         var metaText = group.planSource === 'estimated_p75'
             ? 'คาดการณ์รับครั้งแรก: ' + deliveryPlanText(group)
             : deliveryPlanText(group) + ' · ' + deliverySourceText(group.planSource);
@@ -2954,8 +2991,13 @@
     }
 
     async function apiCall(action, payload = null) {
+      const cardWrite = action === 'setGrSpacePreparation' || action === 'movePoWarehouse';
+      const owner = cardWrite && window.appSession;
       if (!checkGRSessionExpiry()) return {success:false, reason:'session_expired', message:'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่'};
       if (await AppVersionGuard.blockIfStale(action)) return { success: false, error: 'พบเวอร์ชันใหม่ กรุณารีโหลดก่อนทำรายการ' };
+      if (cardWrite && (owner !== window.appSession || !window.GrSpacePreparation?.isCurrentOwner())) {
+          return { success: false, reason: 'session_changed' };
+      }
       if (action === 'bulkReceivePO' && payload?.appendReviewSet && !isCurrentGRAppendReviewSnapshot(currentActiveGroup)) {
         clearGRAppendReviewSnapshot();
         return { success: false, reason: 'append_review_snapshot_changed', message: 'ข้อมูลชุดรับหรือเซสชันเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุดก่อนรับเพิ่ม' };
@@ -2971,7 +3013,7 @@
       }
 
       const supabaseGrActions = ['bootstrap', 'getInitialData', 'getProducts', 'getDeliveryPlanning', 'getProductReceiptHistory', 'getVendorLeadtimeInsights', 'getVendorReceiptHistory', 'getGrDashboardAnalytics', 'bulkReceivePO', 'recallGR'];
-      if (supabaseGrActions.includes(action)) {
+      if (cardWrite || supabaseGrActions.includes(action)) {
         if (typeof window === 'undefined' || !window.AkraSupabaseGR) {
           return { success: false, message: 'ไม่พบตัวเชื่อมต่อฐานข้อมูล GR กรุณารีโหลดหน้า' };
         }
@@ -3106,6 +3148,7 @@
             setCache('CACHE_GR_ACTIVE_DATA_V4', response);
             grLastActiveFetchAt = Date.now();
             appData = response;
+            window.GrSpacePreparation?.accept(response);
             appData.products = grProductsLoaded ? productsAlreadyLoaded : (cachedProducts ? (cachedProducts.products || []) : []);
             restoreGRDeliveryPlanning();
             grCompletedLoaded = false;
@@ -3126,6 +3169,7 @@
             if (!cacheUsable || isManualRefresh) hideDataLoading();
         } else {
             if (coldStart) { document.getElementById('pending-count').innerText = '0 บิล'; document.getElementById('po-list-container').innerHTML = ''; }
+            if (cacheUsable) window.GrSpacePreparation?.invalidate();
             showDataLoadFailure(response);
         }
         if (!hasAuthoritativeActiveData && hasPendingGRReconciliation()) renderGRReconciliationNotice('บันทึกแล้ว แต่ยังโหลดสถานะบิลล่าสุดไม่ได้ กดเพื่อลองอ่านข้อมูลอีกครั้ง');
@@ -3857,8 +3901,8 @@
                 planReason: po.planReason || '',
                 daysUntil: (po.daysUntil === null || po.daysUntil === undefined) ? null : Number(po.daysUntil),
                 isPlanOverdue: !!po.isPlanOverdue,
-                vendorAvgLeadDays: po.vendorAvgLeadDays || '',
-                vendorP75LeadDays: po.vendorP75LeadDays || '',
+                vendorAvgLeadDays: po.vendorAvgLeadDays ?? '',
+                vendorP75LeadDays: po.vendorP75LeadDays ?? '',
                 vendorLeadSampleCount: po.vendorLeadSampleCount || 0,
                 vendorLeadConfidence: po.vendorLeadConfidence || 'none',
                 confirmedCount: 0,
@@ -3939,6 +3983,8 @@
 
     async function handleStatusFilterChange() {
         const filterStatus = document.getElementById('r-status-filter').value;
+        if (deliveryPlanFilter === 'followup' && ['Draft GR', 'Pending Review', 'GR Completed'].includes(filterStatus)) deliveryPlanFilter = '';
+        if (['Draft GR', 'Pending Review', 'GR Completed'].includes(filterStatus)) window.GrSpacePreparation?.resetFilter();
         if (filterStatus === 'GR Completed') {
             await ensureCompletedLoaded();
         }
@@ -4007,7 +4053,7 @@
         renderPOListForReceiving();
     }
 
-    function getFilteredReceivingGroups(ignoreWarehouse = false) {
+    function getFilteredReceivingGroups(ignoreWarehouse = false, ignorePreparation = false) {
         const filterWh = document.getElementById('r-warehouse-filter').value; 
         const filterStatus = document.getElementById('r-status-filter').value; 
         const search = document.getElementById('r-search-input').value.trim().toLowerCase();
@@ -4032,11 +4078,15 @@
             }
             
             if(search && !g.searchText.includes(search)) return false;
-            if (deliveryPlanFilter === 'overdue' && !g.isPlanOverdue) return false;
-            if (deliveryPlanFilter === 'day' && (!g.plannedDate || g.daysUntil === null || g.daysUntil === undefined || g.daysUntil === '' || Number(g.daysUntil) !== Number(deliveryPlanDayOffset))) return false;
+            if (deliveryPlanFilter === 'overdue' && !isConfirmedDeliveryOverdue(g)) return false;
+            if (deliveryPlanFilter === 'followup' && !needsDeliveryFollowUp(g)) return false;
+            if (deliveryPlanFilter === 'day' && !billScheduledOn(g, deliveryPlanDayOffset)) return false;
             return true;
         });
         if (!filterStatus) displayGroups = selectOneStatusGroupPerBill(displayGroups);
+        if (!ignorePreparation && window.GrSpacePreparation?.filter) {
+            displayGroups = displayGroups.filter(group => window.GrSpacePreparation.matches(group));
+        }
 
         return displayGroups;
     }
@@ -4044,9 +4094,12 @@
     function renderPOListForReceiving() {
         const container = document.getElementById('po-list-container');
         const filterStatus = document.getElementById('r-status-filter').value;
-        const hasFilters = Boolean(filterStatus || document.getElementById('r-warehouse-filter').value || document.getElementById('r-search-input').value.trim() || deliveryPlanFilter);
-        const displayGroups = getFilteredReceivingGroups();
-        const beforeWarehouse = getFilteredReceivingGroups(true).length;
+        const hasFilters = Boolean(filterStatus || document.getElementById('r-warehouse-filter').value || document.getElementById('r-search-input').value.trim() || deliveryPlanFilter || window.GrSpacePreparation?.filter);
+        const unfiltered = getFilteredReceivingGroups(false, true);
+        const displayGroups = window.GrSpacePreparation?.filter ? unfiltered.filter(window.GrSpacePreparation.matches) : unfiltered;
+        const groupsBeforeWarehouse = getFilteredReceivingGroups(true);
+        const beforeWarehouse = groupsBeforeWarehouse.length;
+        window.GrSpacePreparation?.beginRender(unfiltered);
         const clearButton = document.getElementById('gr-clear-list-filters');
         if (clearButton) clearButton.hidden = !hasFilters;
 
@@ -4065,6 +4118,7 @@
             let cardClass = "glass-card status-card status-card--pending gr-bento-card gr-bill-card p-4 cursor-pointer transition active:scale-95";
             let statusBadge = `<span class="gr-status-badge text-xs status-badge--pending px-2.5 py-1 rounded-md font-bold border">รอสินค้าเข้า</span>`;
             const reconciling = grReconcilingBillKeys.get(poBillGroupKey(group)) === grSessionCacheScope();
+            const preparation = !reconciling && window.GrSpacePreparation?.card(group);
             
             if (hasOverdue && !isPendingReview) {
                 cardClass = "glass-card status-card status-card--overdue gr-bento-card gr-bill-card p-4 cursor-pointer transition active:scale-95";
@@ -4111,27 +4165,29 @@
                 </div>` : '';
 
             htmlStr += `
-            <div id="gr-bill-card-${idx}" class="${cardClass}" role="button" tabindex="0" aria-label="เปิดบิล ${esc(group.poNumber || '-')} ${esc(group.vendor)}" onclick="activateGRBillCard(event, ${idx})" onkeydown="activateGRBillCard(event, ${idx})">
+            <div class="${cardClass}" ${preparation?.attributes || ''} onclick="if (!event.target.closest('[role=button]')) activateGRBillCard(event, ${idx})">
                 <div class="gr-bill-card__header">
                     <div class="gr-bill-card__top">
                         <div class="gr-bill-card__identity">
                             <span class="gr-bill-card__vendor"><i data-lucide="building-2" aria-hidden="true" class="w-3.5 h-3.5"></i><span class="gr-bill-card__vendor-name">${esc(group.vendor)}</span></span>
-                            <span class="gr-bill-card__po text-[11px] font-bold text-gray-500 uppercase tracking-wider">PO: ${group.poNumber || '-'}</span>
+                            <span class="gr-bill-card__po text-[11px] font-bold text-gray-500 uppercase tracking-wider">PO: ${esc(group.poNumber || '-')}</span>
                         </div>
                         ${statusBadge}
                     </div>
                     <div class="gr-bill-card__meta">
                         <span class="gr-bill-card__location-label">คลังตาม PO</span>
                         <span class="gr-bill-card__location"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i>${getWarehouseBadge(group.warehouse)}</span>
+                        ${preparation?.move || ''}
                     </div>
                 </div>
                 ${statusSplitNote}
                 ${productsHtml}
                 <div class="mb-2">${isCompleted ? `<p class="text-sm font-bold text-emerald-800">รับจริงเมื่อ ${esc(displayGRDate(group.items.find(item => item.ata)?.ata || group.items[0]?.grDate || ''))}</p>` : deliveryPlanBadge(group)}</div>
                 ${billRemarkHtml}
+                ${preparation?.row || ''}
                 <div class="gr-bill-card__footer mt-auto pt-3 border-t border-gray-100 flex justify-between text-[11px] text-gray-500 items-end">
                     <p class="text-gray-400">สั่งเมื่อ: ${esc(displayGRDate(group.poDate))}</p>
-                    <span class="gr-bill-card__open ${isPendingReview ? 'text-brand-orange' : (isCompleted ? 'text-emerald-600' : 'text-brand-blue')} font-bold flex items-center bg-white px-2 py-0.5 rounded border shadow-sm">เปิดบิล <i data-lucide="chevron-right" class="w-3 h-3 ml-0.5"></i></span>
+                    <div id="gr-bill-card-${idx}" role="button" tabindex="0" aria-label="เปิดบิล ${esc(group.poNumber || '-')} ${esc(group.vendor)}" onclick="activateGRBillCard(event, ${idx})" onkeydown="activateGRBillCard(event, ${idx})" class="gr-bill-card__open ${isPendingReview ? 'text-brand-orange' : (isCompleted ? 'text-emerald-600' : 'text-brand-blue')} font-bold flex items-center bg-white px-2 py-0.5 rounded border shadow-sm">เปิดบิล <i data-lucide="chevron-right" class="w-3 h-3 ml-0.5"></i></div>
                 </div>
             </div>`;
         });
@@ -4142,12 +4198,13 @@
         container.innerHTML = htmlStr || `<div class="col-span-full p-6 text-center text-slate-600">${hasFilters ? 'ไม่พบบิลตามตัวกรองนี้ · ล้างตัวกรองเพื่อดูรายการอื่น' : 'ยังไม่มีงานรับสินค้าที่รอดำเนินการ'}</div>`; lucide.createIcons({ root: container });
         renderGRReconciliationNotice();
         renderDeliveryPlanSummary();
-        renderWarehouseChips();
+        renderWarehouseChips(groupsBeforeWarehouse);
+        window.GrSpacePreparation?.finishRender();
     }
 
     var grReceivingReturnIndex = null;
     function activateGRBillCard(event, index) {
-        if (event.target !== event.currentTarget && event.target?.closest?.('button, a, input, select, textarea')) return;
+        if (event.target !== event.currentTarget && event.target?.closest?.('button, a, input, label, select, textarea, .gr-prep-row')) return;
         if (event.type === 'keydown') {
             if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
             event.preventDefault();
@@ -4168,6 +4225,7 @@
             grProductsRefreshError = '';
         }
         appData = response;
+        window.GrSpacePreparation?.accept(response);
         appData.products = productsAlreadyLoaded || [];
         grCompletedLoaded = false;
         grCompletedLoadedFull = false;
@@ -4330,19 +4388,8 @@
         document.getElementById('r-group-index').value = index;
         document.getElementById('r-delivery-plan').innerHTML = `
             <div class="bg-brand-blueLight/30 border border-brand-blue/10 rounded-xl p-3">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <div>
-                        <p class="text-[11px] font-bold text-brand-blue uppercase tracking-wide">แผนรับสินค้า</p>
-                        <p class="text-sm font-bold text-gray-800 mt-0.5">${esc(displayGRDate(group.plannedDate) || 'ยังประเมินไม่ได้')}</p>
-                    </div>
-                    ${deliveryPlanBadge(group)}
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm text-gray-600">
-                    <p>ที่มา: <span class="font-bold text-gray-700">${esc(deliverySourceText(group.planSource))}</span></p>
-                    <p>${group.planSource === 'estimated_p75' ? 'คาดการณ์รับครั้งแรก' : 'กำหนดรับที่มีข้อมูล'}: <span class="font-bold text-gray-700">${esc(deliveryPlanText(group))}</span></p>
-                    ${group.planSource === 'estimated_p75' ? `<p>ระยะเวลาส่งเฉลี่ย: ${group.vendorAvgLeadDays ? esc(group.vendorAvgLeadDays) + ' วัน' : 'ไม่ได้บันทึก'}</p><p>ใช้ประวัติ ${esc(group.vendorLeadSampleCount || 0)} บิล · จำนวนข้อมูลไม่ใช่ความแม่นยำ</p>` : ''}
-                    ${!group.plannedDate ? `<p class="sm:col-span-2">${esc(deliveryPlanReason(group))}</p>` : ''}
-                </div>
+                <p class="text-[11px] font-bold text-brand-blue uppercase tracking-wide">แผนรับสินค้า</p>
+                <div id="gr-detail-delivery-estimate">${deliveryPlanDetail(group)}</div>
                 ${cleanDirectPoRemark(group.billRemark) ? `
                 <div class="mt-3 pt-2.5 border-t border-brand-blue/10 text-xs bg-amber-50 text-amber-900 border border-amber-200/80 rounded-lg px-3 py-2 flex items-start gap-1.5">
                     <i data-lucide="file-text" class="w-4 h-4 mt-0.5 text-amber-600 flex-shrink-0"></i>
@@ -4564,6 +4611,9 @@
         }
         
         showView('receiving-detail-view');
+        if (group.status !== 'GR Completed' && !grDeliveryPlanningError && (!grDeliveryPlanningLoaded || isGRDeliveryPlanUnknown(group))) {
+            loadGRDeliveryPlanningBackground();
+        }
         lucide.createIcons({ root: document.getElementById('receiving-detail-view') });
     }
 
@@ -5096,7 +5146,7 @@
 
       try {
           const res = await apiCall('bulkReceivePO', bulkPayload);
-          if (appendMode && !isGRAppendReviewOwnerCurrent(appendSnapshot)) return;
+          if (appendMode && !isGRSessionOwnerCurrent(appendSnapshot)) return;
           if (appendMode && grAppendReviewSnapshot !== appendSnapshot) {
               if (res.reason === 'append_review_snapshot_changed') showNotification(res.message, 'warning');
               return;
@@ -5137,7 +5187,7 @@
           }
       } finally {
           receivingMutationInFlight = false;
-          if (!appendMode || isGRAppendReviewOwnerCurrent(appendSnapshot)) {
+          if (!appendMode || isGRSessionOwnerCurrent(appendSnapshot)) {
               hideDataLoading();
               actionButtons.forEach(btn => { btn.disabled = false; });
           }

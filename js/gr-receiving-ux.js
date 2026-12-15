@@ -141,6 +141,11 @@
   function billIdentityKey(group) {
     const ref = usableBillRef(group?.refPrUid);
     if (ref) return 'bill:' + ref;
+    // Direct POs have no PR reference. A header move changes the legacy key,
+    // but a canonical PO and the clicked item UUIDs remain stable.
+    const poId = group?.items?.[0]?.poId;
+    if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(poId) &&
+        group.items.every(item => item.poId === poId && item.uid)) return 'po:' + poId;
     return 'legacy:' + [group?.poNumber || '', group?.vendor || '', group?.poDate || '', group?.warehouse || ''].join('|');
   }
   function groupUidSet(group) {
@@ -174,11 +179,12 @@
   }
 
   const CONFLICT_FALLBACK_MESSAGES = {
+    po_warehouse_stale: 'คลังในใบ PO เปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุดและตรวจตำแหน่งรับก่อนบันทึกอีกครั้ง',
     stale_item_status: 'สถานะรายการสินค้าในบิลนี้ถูกอัปเดตโดยผู้ใช้อื่นแล้ว กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก',
     completed_item_requires_recall: 'รายการสินค้าในบิลนี้รับเข้าเสร็จสมบูรณ์แล้ว หากต้องการแก้ไขต้องดึงงานกลับก่อน',
     expected_status_required: 'ข้อมูลสถานะรายการไม่สมบูรณ์ กรุณาโหลดข้อมูลล่าสุดแล้วลองใหม่อีกครั้ง'
   };
-  const RAW_CONFLICT_PATTERN = /(stale_item_status|completed_item_requires_recall|expected_status_required)(?::([0-9a-f-]+))?/i;
+  const RAW_CONFLICT_PATTERN = /(stale_item_status|completed_item_requires_recall|expected_status_required|po_warehouse_stale)(?::([0-9a-f-]+))?/i;
   const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
   function parseReceivingConflictError(res) {
@@ -191,7 +197,7 @@
     if (!matchedCode) return { isStaleConflict: false, code: '', itemId: null, userMessage: '' };
     const itemId = res.conflictItemId || structuredMatch?.[2] || messageMatch?.[2] || null;
     const messageSafe = rawMessage && !RAW_CONFLICT_PATTERN.test(rawMessage) && !UUID_PATTERN.test(rawMessage);
-    const userMessage = messageSafe ? rawMessage : CONFLICT_FALLBACK_MESSAGES[matchedCode];
+    const userMessage = messageSafe && matchedCode !== 'po_warehouse_stale' ? rawMessage : CONFLICT_FALLBACK_MESSAGES[matchedCode];
     return { isStaleConflict: true, code: matchedCode, itemId, userMessage };
   }
 

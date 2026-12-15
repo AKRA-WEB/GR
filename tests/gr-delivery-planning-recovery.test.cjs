@@ -109,3 +109,92 @@ test('today filter excludes unknown dates instead of coercing null to zero',asyn
  await f.c.loadGRDeliveryPlanningBackground(true);
  assert.equal(f.c.getFilteredReceivingGroups().length,1,'real zero days remains today');
 });
+
+test('a historical estimate includes the supplier basis and never follows a changed PO or receipt', async()=>{
+ const f=rig(), item=f.c.appData.pendingPOs[0];
+ Object.assign(item,{poId:'original',poDate:'14/12/2026',vendor:'Vendor A'});
+ const projection={basisPoId:item.poId,basisPoDate:item.poDate,basisVendor:item.vendor,basisStatus:item.status,
+   plannedDate:'14/12/2026',daysUntil:0,planSource:'estimated_p75',vendorLeadSampleCount:5,vendorP75LeadDays:0,vendorLeadConfidence:'limited'};
+ f.setHandler(async()=>response(200,{success:true,deliveryPlanning:{},planByUid:{[item.uid]:projection}}));
+ await f.c.loadGRDeliveryPlanningBackground(true);
+ const group=f.c.groupedPOs[0];
+ assert.equal(group.vendorP75LeadDays,0);
+ assert.match(f.c.deliveryPlanDetail(group),/คาดการณ์รับครั้งแรก/);
+ assert.match(f.c.deliveryPlanDetail(group),/5 บิล/);
+ assert.match(f.c.deliveryPlanDetail(group),/ประวัติยังน้อย/);
+ const original={...item};
+ for(const change of [{poId:'different'},{vendor:'Vendor B'},{poDate:'15/12/2026'},{status:'Draft GR'},{expectedDate:'17/12/2026'},{spacePreparation:{sourceRevision:'changed'}}]){
+   Object.assign(item,original,change);
+   f.c.restoreGRDeliveryPlanning();
+   assert.ok(!item.plannedDate,'stale estimate after '+JSON.stringify(change));
+   assert.equal(item.expectedDate,change.expectedDate||'');
+ }
+});
+
+test('a split confirmation appears once on each confirmed calendar day and filters open the whole card',()=>{
+ const f=rig(), c=f.c, first=c.appData.pendingPOs[0];
+ Object.assign(first,{expectedDate:'15/12/2026',plannedDate:'15/12/2026',planSource:'confirmed',daysUntil:0});
+ c.appData.pendingPOs.push({...first,uid:'duplicate-day'}, {...first,uid:'next',expectedDate:'17/12/2026',plannedDate:'17/12/2026',daysUntil:2});
+ c.groupPendingPOs();
+ const entries=c.deliveryCalendarEntries(c.getActiveReceivingBillGroups());
+ assert.deepEqual(Array.from(entries,e=>e.plannedDate),['15/12/2026','17/12/2026']);
+ assert.deepEqual(Array.from(entries,e=>e.items.length),[2,1]);
+ assert.equal(entries[0].index,entries[1].index);
+ for(const offset of [0,2,2]){c.setDeliveryPlanDayFilter(offset);assert.equal(c.deliveryPlanFilter,'day');assert.equal(c.getFilteredReceivingGroups()[0].items.length,3);}
+});
+
+test('cold plan finishes on the open bill without replacing the receiving form or PO remark',async()=>{
+ const f=rig(),c=f.c;
+ f.node('receiving-list-view').classList.add('hidden');
+ f.node('receiving-detail-view').classList.remove('hidden');
+ f.node('r-delivery-plan').innerHTML='PO remark';
+ f.node('r-remark').value='unfinished input';
+ c.currentActiveGroup=c.groupedPOs[0];
+ await c.loadGRDeliveryPlanningBackground();
+ assert.match(f.node('gr-detail-delivery-estimate').innerHTML,/คาดการณ์รับครั้งแรก/);
+ assert.equal(f.node('r-delivery-plan').innerHTML,'PO remark');
+ assert.equal(f.node('r-remark').value,'unfinished input');
+ f.node('gr-detail-delivery-estimate').innerHTML='other bill';
+ c.currentActiveGroup={items:[{uid:'another'}],status:'Pending GR'};
+ await c.loadGRDeliveryPlanningBackground(true);
+ assert.equal(f.node('gr-detail-delivery-estimate').innerHTML,'other bill');
+});
+
+test('orange follow-up covers only pending past estimates, once per bill, with independent warehouse/search and reset',()=>{
+ const f=rig(), c=f.c, today='15/12/2026', past='14/12/2026';
+ c.grDeliveryPlanningLoaded=true;
+ const add=(id,source,day,offset,props={})=>({...c.appData.pendingPOs[0],uid:id,poNumber:id,refPrUid:id,warehouse:'W1',
+    plannedDate:day,expectedDate:source==='confirmed'?day:'',planSource:source,daysUntil:offset,isPlanOverdue:offset<0,...props});
+ const old=add('past','estimated_p75',past,-1);
+ c.appData.pendingPOs=[old,{...old,uid:'past-2'},add('other','estimated_p75',past,-1,{warehouse:'W2'}),
+    add('today','estimated_p75',today,0),add('later','estimated_p75','16/12/2026',1),
+    add('confirmed','confirmed',past,-1),add('unknown','no_data','',null),
+    add('partial','confirmed',past,-1),add('part2','no_data','',null,{refPrUid:'partial',poNumber:'partial'}),
+    add('review','estimated_p75',past,-1,{status:'Pending Review'}),add('draft','estimated_p75',past,-1,{status:'Draft GR'})];
+ c.groupPendingPOs();c.renderPOListForReceiving();
+ assert.match(f.markup(),/เลยวันคาดการณ์ · รอติดตาม 2 บิล/);
+ assert.match(f.markup(),/เลยวันยืนยัน 2 บิล/);
+ c.setDeliveryPlanDayFilter(0);
+ c.setDeliveryPlanFilter('followup');
+ const visible=()=>Array.from(c.getFilteredReceivingGroups(),g=>g.poNumber);
+ assert.deepEqual(visible(),['past','other']);
+ assert.match(c.deliveryPlanDetail(c.getFilteredReceivingGroups()[0]),/เลยวันคาดการณ์ · รอติดตาม/);
+ assert.equal(c.getFilteredReceivingGroups()[0].items.length,2);
+ f.node('r-warehouse-filter').value='W2';assert.deepEqual(visible(),['other']);
+ f.node('r-search-input').value='past';assert.deepEqual(visible(),[]);
+ c.setDeliveryPlanFilter('followup');assert.equal(c.deliveryPlanFilter,'');
+ assert.equal(f.node('r-warehouse-filter').value,'W2');
+ c.clearReceivingFilters();c.setDeliveryPlanFilter('overdue');
+ assert.deepEqual(visible(),['confirmed','partial']);
+ c.setDeliveryPlanFilter('followup');c.clearReceivingFilters();
+ assert.equal(c.deliveryPlanFilter,'');assert.equal(visible().length,9);
+});
+
+test('undated detail explains the next step once, including sparse or missing history',()=>{
+ const f=rig();f.c.grDeliveryPlanningLoaded=true;
+ const bill=f.c.groupedPOs[0];
+ for(const [planReason,expected] of [['insufficient_history',/ประวัติ.*2 บิล/],['history_unavailable',/โหลดประวัติ/],['receiving_in_progress',/เริ่มรับ/]]){
+    const view=f.c.deliveryPlanDetail({...bill,planReason,vendorLeadSampleCount:2});
+    assert.match(view,expected);assert.doesNotMatch(view,/ยังประเมินไม่ได้|ข้อมูลไม่พอ|ยังไม่มีแผนรับ|ค่าคาดการณ์ยังไม่ผ่าน/);
+ }
+});
