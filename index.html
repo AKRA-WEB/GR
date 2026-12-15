@@ -741,7 +741,7 @@
   <script src="js/gr-space-preparation.js?v=20261215.01" defer></script>
   <link rel="stylesheet" href="assets/gr-delivery-calendar.css?v=20261215.03">
   <script src="js/gr-delivery-calendar.js?v=20261215.03" defer></script>
-  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261215.04">
+  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261215.05">
 </head>
 <body class="gr-shell text-gray-800 antialiased h-screen flex flex-col leading-relaxed loading-active">
 
@@ -1221,7 +1221,7 @@
   </div>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261215.04';
+    const CURRENT_VERSION = '20261215.05';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -4129,7 +4129,7 @@
             const isCompleted = group.status === 'GR Completed';
 
             let cardClass = "glass-card status-card status-card--pending gr-bento-card gr-bill-card p-4 cursor-pointer transition active:scale-95";
-            let statusBadge = `<span class="gr-status-badge text-xs status-badge--pending px-2.5 py-1 rounded-md font-bold border">รอสินค้าเข้า</span>`;
+            let statusBadge = `<span class="gr-status-badge status-badge--pending"><i data-lucide="truck" aria-hidden="true"></i>รอสินค้าเข้า</span>`;
             const reconciling = grReconcilingBillKeys.get(poBillGroupKey(group)) === grSessionCacheScope();
             const preparation = !reconciling && window.GrSpacePreparation?.card(group);
             

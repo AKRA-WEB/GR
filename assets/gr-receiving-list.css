@@ -134,28 +134,62 @@
 
 /* An equal footer baseline makes preparation and opening a bill easy to scan. */
 #po-list-container { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px !important; }
+/* Use the rendered bill status. Only a waiting bill can take the forecast
+   warning color, so review and abnormal delays keep their own priority. */
+#po-list-container .status-card--pending { --status-accent: #215bb5; }
+#po-list-container .status-card--pending:has(.gr-plan-followup) { --status-accent: #bd4800; --card-tint: #f4770a; }
+#po-list-container .status-card--draft { --status-accent: #006e78; }
+#po-list-container .status-card--review { --status-accent: #733ab6; }
+#po-list-container .status-card--overdue { --status-accent: #bc2344; }
+#po-list-container .status-card--completed { --status-accent: #137341; }
+#po-list-container .gr-bill-card.cursor-wait { --status-accent: #52657e; }
 #po-list-container .gr-bill-card {
-    padding: 16px !important;
-    border-color: var(--queue-line) !important;
+    --card-padding: 16px;
+    --card-line: color-mix(in srgb, var(--card-tint, var(--status-accent)) 22%, white);
+    padding: var(--card-padding) !important;
+    background: color-mix(in srgb, var(--card-tint, var(--status-accent)) 5%, white) !important;
+    border-color: color-mix(in srgb, var(--status-accent) 34%, white) !important;
+    border-top: 5px solid var(--status-accent) !important;
     box-shadow: 0 2px 5px #16295306 !important;
 }
-#po-list-container .gr-bill-card:hover { border-color: #b1c9f4 !important; box-shadow: 0 4px 12px #1738750e !important; }
-#po-list-container .gr-bill-card__top { background: transparent; padding: 0; flex-wrap: nowrap; }
+#po-list-container .gr-bill-card:hover { border-color: var(--status-accent) !important; box-shadow: 0 4px 12px #1738750e !important; }
+#po-list-container .gr-bill-card::after { display: none; }
+#po-list-container .gr-bill-card__header {
+    margin: calc(-1 * var(--card-padding)) calc(-1 * var(--card-padding)) 0;
+}
+#po-list-container .gr-bill-card__top {
+    padding: 12px var(--card-padding) 10px;
+    background: color-mix(in srgb, var(--card-tint, var(--status-accent)) 12%, white);
+    border-radius: 10px 10px 0 0;
+    border-bottom: 1px solid var(--card-line);
+    flex-wrap: nowrap;
+}
 #po-list-container .gr-bill-card__vendor { color: #17263f !important; font-size: 17px; line-height: 1.45; }
 #po-list-container .gr-bill-card__vendor svg { display: none; }
 #receiving-list-view #po-list-container .gr-bill-card__po { margin-left: 0; color: var(--queue-muted) !important; font-size: 13px !important; overflow-wrap: anywhere; }
 #receiving-list-view #po-list-container [draggable=true] .gr-bill-card__po { margin-left: 18px; }
-#po-list-container .gr-status-badge { flex: none; padding: 4px 9px; font-weight: 600; border: 0 !important; }
-#po-list-container .status-card--review .gr-status-badge { color: #854d0e !important; background: #fff3cf !important; }
-#po-list-container .status-card--draft .gr-status-badge { color: #204ab8 !important; background: #e8efff !important; }
-#po-list-container .gr-bill-card__meta { padding: 0; border: 0; min-height: 28px; }
+#po-list-container .gr-status-badge {
+    flex: 0 1 auto;
+    min-width: fit-content;
+    padding: 5px 10px;
+    font-size: 13px !important;
+    font-weight: 600;
+    line-height: 1.4;
+    color: white !important;
+    background: var(--status-accent) !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+#po-list-container .gr-status-badge svg { width: 15px; height: 15px; flex: none; }
+#po-list-container .gr-status-badge[role=status] { min-width: 0; white-space: normal; }
+#po-list-container .gr-bill-card__meta { padding: 0 var(--card-padding); border: 0; min-height: 28px; }
 #po-list-container .gr-bill-card__location-label { letter-spacing: 0; font-weight: 500; font-size: 13px !important; }
 #po-list-container .gr-bill-card__location svg { display: none; }
 #po-list-container [data-gr-action=move] { font-weight: 500; background: none; border: 0; padding: 0 4px; }
 #po-list-container [data-gr-action=move]:hover { text-decoration: underline; }
 #po-list-container .gr-bill-card__items {
     margin: 9px 0 10px !important;
-    border-top: 1px solid #e7edf4;
+    border-top: 1px solid var(--card-line);
     padding-top: 8px;
     gap: 5px;
 }
@@ -173,9 +207,9 @@
 .gr-list-date .gr-plan-followup { border: 0; border-left: 3px solid #f77516; }
 .gr-list-date strong { font-size: 14px; }
 #po-list-container .gr-prep-row { margin: 0 0 9px; min-height: 48px; padding-block: 2px; border-radius: 9px; }
-#po-list-container .gr-prep-row:not([data-gr-state=prepared]) { background: #f3f7fc; border: 0; padding-inline: 10px; }
+#po-list-container .gr-prep-row:not([data-gr-state=prepared]) { background: white; border: 1px solid var(--card-line); padding-inline: 10px; }
 #po-list-container .gr-prep-row input { width: 18px; height: 18px; }
-#po-list-container .gr-bill-card__footer { align-items: center; margin-top: 0 !important; padding-top: 9px !important; }
+#po-list-container .gr-bill-card__footer { align-items: center; margin-top: 0 !important; padding-top: 9px !important; border-color: var(--card-line) !important; }
 #po-list-container .gr-bill-card__footer p { font-size: 13px; }
 #po-list-container .gr-bill-card__open { font-size: 14px; min-height: 36px; padding: 5px 12px !important; color: #1e49bc !important; background: #eaf1ff !important; border: 0 !important; gap: 5px; }
 #po-list-container .gr-bill-card__open:hover { background: #dae8ff !important; }
@@ -204,7 +238,8 @@
     #receiving-list-view:has(#wh-chips:not(.gr-move-targets)) #r-status-filter { flex: 3 1 0; }
     #receiving-list-view select.input-field { padding-inline: 6px; }
     #gr-followup-filter { flex-basis: 100%; }
-    #po-list-container .gr-bill-card { padding: 12px !important; }
+    #po-list-container .gr-bill-card { --card-padding: 12px; }
+    #po-list-container .gr-status-badge { font-size: 12px !important; padding-inline: 8px; }
     #po-list-container .gr-bill-card__open { min-height: 44px; }
 }
 @container receiving (max-width: 355px) {
