@@ -336,7 +336,7 @@ function createRuntime(options = {}) {
 
   const initialPendingPOs = structuredClone(options.initialPendingPOs || []);
   context.appData = { grSchemaVersion: 2, pendingPOs: initialPendingPOs, products: [] };
-  context.setCache('CACHE_GR_ACTIVE_DATA_V3', context.appData);
+  context.setCache('CACHE_GR_ACTIVE_DATA_V4', context.appData);
   context.groupPendingPOs();
   context.renderPOListForReceiving();
 
@@ -539,7 +539,7 @@ test('HTTP 409 stale_item_status renders friendly Thai, clears cache & requestId
     assert.doesNotMatch(bannerText, /stale_item_status|c98ad26a/, `mode=${mode}: must never expose raw stale_item_status or UUID`);
     assert.match(bannerText, /สถานะ/, `mode=${mode}: must show clear Thai conflict guidance`);
 
-    assert.equal(rt.context.getCache('CACHE_GR_ACTIVE_DATA_V3', 60_000), null, `mode=${mode}: must clear CACHE_GR_ACTIVE_DATA_V3 on 409`);
+    assert.equal(rt.context.getCache('CACHE_GR_ACTIVE_DATA_V4', 60_000), null, `mode=${mode}: must clear CACHE_GR_ACTIVE_DATA_V4 on 409`);
     assert.equal(rt.getEl('r-remark').value, 'ถ่ายรถ300ลัง', `mode=${mode}: typed remark must stay preserved before clicking reload`);
     assert.equal(rt.rows()[0].querySelector('.po-qty').value, '488', `mode=${mode}: typed qty must stay preserved before clicking reload`);
 

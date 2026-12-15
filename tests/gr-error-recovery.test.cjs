@@ -73,12 +73,16 @@ test('read server, network, retry success and mutation rejection keep their own 
   mode = 'success'; assert.equal((await context.apiCall('getInitialData', {})).success, true);
   mode = 'conflict'; calls = 0; const rejection = await context.apiCall('bulkReceivePO', {}); assert.equal(calls, 1); assert.equal(rejection.reason, 'stale_count'); assert.equal(rejection.status, 409); assert.equal(rejection.message, 'fixture private error');
 });
-test('verified startup shows session wording and only embedded retirement reaches Main', async () => {
+test('expired sessions return to Main before reading cached or fresh PO quantities', async () => {
   for (const embedded of [false, true]) {
-    const { context, nodes, retired } = runtime(async () => response(200,{}), { embedded, verifySession: async () => { throw Object.assign(new Error('invalid_or_expired_token'), { reason:'invalid_or_expired_token', status:401 }); } });
+    let cacheReads = 0, requests = 0;
+    const { context, nodes, retired } = runtime(async () => { requests++; return response(200,{}); }, { embedded, verifySession: async () => { throw Object.assign(new Error('invalid_or_expired_token'), { reason:'invalid_or_expired_token', status:401 }); } });
+    context.getCache = () => { cacheReads++; return context.getLocalPreviewData(); };
     await context.AuthGuard.init();
     assert.match(nodes.get('error-message').innerText, /เข้าสู่ระบบ BUYMORETH อีกครั้ง/);
-    assert.equal(retired.length, embedded ? 1 : 0);
+    assert.equal(retired.length, 1);
+    assert.equal(cacheReads, 0);
+    assert.equal(requests, 0);
     assert.equal(context.window.appSession, null);
   }
 });
@@ -144,11 +148,14 @@ test('failed warm read keeps cached bills and one read retry clears the inline f
   let fail = true, calls = 0;
   const { context, nodes } = runtime(async () => { calls++; return fail ? response(500,{success:false,reason:'internal_error'}) : response(200, context.getLocalPreviewData()); });
   const cached = context.getLocalPreviewData();
-  context.getCache = name => name === 'CACHE_GR_ACTIVE_DATA_V3' ? cached : null;
+  context.window.appSession.roles = ['AKRA'];
+  context.window.appSession.perms['app-gr'] = ['receiveGR'];
+  context.getCache = name => name === 'CACHE_GR_ACTIVE_DATA_V4' ? cached : null;
   context.loadGRProductsBackground = () => {};
   context.loadGRDeliveryPlanningBackground = () => {};
   await context.openReceiving();
   const oldList = nodes.get('po-list-container').innerHTML;
+  assert.match(oldList, /\(120 กก\.\)/);
   assert.match(oldList,/PO-260914-001/); assert.match(nodes.get('gr-load-error').innerHTML,/ระบบขัดข้องชั่วคราว/);
   assert.equal(nodes.get('data-loader').classList.contains('hidden'), true);
   fail = false; calls = 0;

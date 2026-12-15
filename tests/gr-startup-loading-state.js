@@ -47,6 +47,7 @@ Object.assign(context, {
   grCompletedLoadedFromCache: false,
   grActiveDataRequestGeneration: 0,
   grSessionCacheScope() { return 'test-session'; },
+  clearGRAppendReviewSnapshot() {},
   readGRActiveData(options) { return context.apiCall('getInitialData', options); },
   reconciliationClearCount: 0,
   clearCurrentGRReconciliations() { context.reconciliationClearCount++; },
@@ -97,7 +98,7 @@ vm.runInContext(`${html.slice(loadingStart, loadingEnd)}\n${html.slice(loadStart
   await vm.runInContext('openReceiving(true)',context);
   assert.equal(context.reconciliationClearCount,clearsBeforeMalformedRead,'malformed success cannot clear pending post-save reconciliation');
 
-  context.getCache=key=>key==='CACHE_GR_ACTIVE_DATA_V3'?{products:[],pendingPOs:[]}:null;
+  context.getCache=key=>key==='CACHE_GR_ACTIVE_DATA_V4'?{products:[],pendingPOs:[]}:null;
   context.groupPendingPOs=()=>{throw Error('corrupt cache shape');};
   context.grActiveDataRendered=false;
   context.apiCall=async()=>({success:false,reason:'offline',message:'fixture-private'});
@@ -110,7 +111,7 @@ vm.runInContext(`${html.slice(loadingStart, loadingEnd)}\n${html.slice(loadStart
   assert.equal(rendered.length,renderedBeforeInvalid,'failure cannot manufacture an empty list');
 
   context.groupPendingPOs=()=>{};
-  context.getCache=key=>key==='CACHE_GR_ACTIVE_DATA_V3'?{products:[],pendingPOs:[{uid:'cached'}]}:null;
+  context.getCache=key=>key==='CACHE_GR_ACTIVE_DATA_V4'?{products:[],pendingPOs:[{uid:'cached'}]}:null;
   context.grActiveDataRendered=false;
   await vm.runInContext('openReceiving(false)',context);
   assert.equal(elements.get('data-loader').classList.contains('hidden'),true,'cached UI remains available without a blocking spinner');

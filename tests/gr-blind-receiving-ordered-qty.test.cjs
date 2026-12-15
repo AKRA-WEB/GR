@@ -354,81 +354,25 @@ function createDomRuntime(session, pendingPOs = []) {
   };
 }
 
-test('inline scripts compile cleanly and CURRENT_VERSION matches version.json (20261209.02)', () => {
+test('inline scripts compile cleanly and CURRENT_VERSION matches version.json', () => {
   assert.ok(scripts.length > 0, 'index.html must include inline scripts');
   scripts.forEach((code, idx) => {
     assert.doesNotThrow(() => new vm.Script(code, { filename: `inline-script-${idx + 1}.js` }));
   });
   const currentVersionMatch = html.match(/const\s+CURRENT_VERSION\s*=\s*["']([^"']+)["']/);
   assert.ok(currentVersionMatch, 'CURRENT_VERSION must exist in index.html');
-  assert.equal(currentVersionMatch[1], '20261209.02');
-  assert.equal(versionJson.version, '20261209.02');
   assert.equal(currentVersionMatch[1], versionJson.version);
 });
 
-for (const staffCase of [
+for (const { label, session } of [
   { label: 'AKRA staff with receiveGR', session: { id: '101', name: 'Staff AKRA', roles: ['AKRA'], perms: { 'app-gr': ['receiveGR'] }, token: 'tok' } },
-  { label: 'WAREHOUSE staff with receiveGR', session: { id: '102', name: 'Staff WH', roles: ['WAREHOUSE'], perms: { 'app-gr': ['receiveGR'] }, token: 'tok' } }
-]) {
-  for (const payloadCase of [
-    { label: 'server omitted ordered qty (null)', itemOverrides: { quantity: null, poQty: null } },
-    { label: 'defensive client hiding when quantity: 50 present', itemOverrides: { quantity: 50, poQty: 50 } }
-  ]) {
-    test(`regular staff (${staffCase.label}, ${payloadCase.label}) never sees ordered quantity`, () => {
-      const rt = createDomRuntime(staffCase.session, [makePoItem(payloadCase.itemOverrides)]);
-      assert.equal(rt.context.canViewOrderedQuantity(), false);
-
-      const cardItems = rt.getEl('po-list-container').querySelectorAll('.gr-bill-card__item').map(el => el.textContent.trim());
-      assert.equal(cardItems.length, 1);
-      assert.match(cardItems[0], /แป้งสาลี/);
-      assert.match(cardItems[0], /\(ลัง\)/);
-      assert.doesNotMatch(cardItems[0], /\b50\b|\(0 ลัง\)|\(50 ลัง\)/);
-
-      rt.openFirstBill();
-      const itemsHtml = rt.getEl('r-items-container').innerHTML;
-      assert.equal(rt.getEl('r-items-container').querySelectorAll('.po-ordered-qty').length, 0);
-      assert.doesNotMatch(itemsHtml, /สั่งมา:/);
-
-      const row = rt.rows()[0];
-      assert.ok(row, 'receiving form must render .po-item-row');
-      assert.equal(row.hasAttribute('data-ordered'), false);
-      assert.equal(row.dataset.ordered, undefined);
-
-      const audioBtn = row.querySelector('.gr-item-audio');
-      assert.equal(audioBtn.dataset.text, 'แป้งสาลี');
-      assert.doesNotMatch(audioBtn.dataset.text, /50|จำนวน/);
-
-      row.querySelector('.po-qty').value = '12';
-      rt.context.window.GrReceivingUX.refreshSummary(rt.getEl('form-receiving'));
-      const summary = row.querySelector('.gr-destination-summary').textContent;
-      assert.match(summary, /รับ 12/);
-      assert.match(summary, /รวมรับครั้งนี้ 12 ลัง/);
-      assert.doesNotMatch(summary, /สั่ง|ยังเหลือ|รับเกิน|รับครบ|50/);
-
-      rt.context.readAllPOItems();
-      assert.equal(rt.spokenTexts.length, 1);
-      assert.match(rt.spokenTexts[0], /รายการที่ 1\. แป้งสาลี\./);
-      assert.doesNotMatch(rt.spokenTexts[0], /จำนวน|50/);
-    });
-  }
-}
-
-test('regular staff bill card omits empty parentheses when unit is missing', () => {
-  const session = { id: '103', name: 'Staff', roles: ['AKRA'], perms: { 'app-gr': ['receiveGR'] }, token: 'tok' };
-  const rt = createDomRuntime(session, [makePoItem({ quantity: 50, poQty: 50, unit: '' })]);
-  const cardItems = rt.getEl('po-list-container').querySelectorAll('.gr-bill-card__item').map(el => el.textContent.trim());
-  assert.equal(cardItems.length, 1);
-  assert.match(cardItems[0], /แป้งสาลี/);
-  assert.doesNotMatch(cardItems[0], /\(\)|\b50\b/);
-});
-
-for (const privilegedCase of [
+  { label: 'WAREHOUSE staff with receiveGR', session: { id: '102', name: 'Staff WH', roles: ['WAREHOUSE'], perms: { 'app-gr': ['receiveGR'] }, token: 'tok' } },
   { label: 'ADMIN', session: { id: '201', name: 'Admin User', roles: ['ADMIN'], perms: { 'app-gr': ['receiveGR', 'approveGR'] }, token: 'tok' } },
   { label: 'SUPERVISOR', session: { id: '202', name: 'Supervisor User', roles: ['SUPERVISOR'], perms: { 'app-gr': ['receiveGR', 'approveGR'] }, token: 'tok' } }
 ]) {
-  test(`privileged role (${privilegedCase.label}) sees ordered quantity, difference summary, and speech readout`, () => {
-    const rt = createDomRuntime(privilegedCase.session, [makePoItem({ quantity: 50, poQty: 50, unit: 'ลัง' })]);
-    assert.equal(rt.context.canViewOrderedQuantity(), true);
+  test(`${label} sees ordered quantity, difference summary, and speech readout`, () => {
+    const rt = createDomRuntime(session, [makePoItem({ quantity: 50, poQty: 50, unit: 'ลัง' })]);
+    assert.equal(rt.context.canApproveGR(), session.perms['app-gr'].includes('approveGR'));
 
     const cardItems = rt.getEl('po-list-container').querySelectorAll('.gr-bill-card__item').map(el => el.textContent.trim());
     assert.equal(cardItems.length, 1);
@@ -441,7 +385,7 @@ for (const privilegedCase of [
 
     const row = rt.rows()[0];
     assert.equal(row.getAttribute('data-ordered'), '50');
-    assert.equal(row.dataset.ordered, '50');
+    assert.equal(row.querySelector('.po-qty').value, '', 'receiving quantity stays blank');
 
     const audioBtn = row.querySelector('.gr-item-audio');
     assert.equal(audioBtn.dataset.text, 'แป้งสาลี จำนวน 50 ลัง');
@@ -457,10 +401,10 @@ for (const privilegedCase of [
   });
 }
 
-test('ADMIN defensive null check omits ordered quantity when quantity and poQty are null', () => {
-  const adminSession = { id: '201', name: 'Admin User', roles: ['ADMIN'], perms: { 'app-gr': ['receiveGR', 'approveGR'] }, token: 'tok' };
-  const rt = createDomRuntime(adminSession, [makePoItem({ quantity: null, poQty: null, unit: 'ลัง' })]);
-  assert.equal(rt.context.canViewOrderedQuantity(), true);
+const staff = { id: '103', name: 'Staff', roles: ['AKRA'], perms: { 'app-gr': ['receiveGR'] }, token: 'tok' };
+
+test('missing ordered quantity is not displayed or announced as zero', () => {
+  const rt = createDomRuntime(staff, [makePoItem({ quantity: null, poQty: null, unit: 'ลัง' })]);
 
   const cardItems = rt.getEl('po-list-container').querySelectorAll('.gr-bill-card__item').map(el => el.textContent.trim());
   assert.equal(cardItems.length, 1);
@@ -486,23 +430,27 @@ test('ADMIN defensive null check omits ordered quantity when quantity and poQty 
   assert.doesNotMatch(rt.spokenTexts[0], /จำนวน|0/);
 });
 
-test('missing session fails closed and poQty fallback applies only to privileged roles', () => {
-  const noSession = createDomRuntime(null, [makePoItem({ quantity: null, poQty: 50, unit: 'ลัง' })]);
-  assert.equal(noSession.context.canViewOrderedQuantity(), false);
-  assert.equal(noSession.context.resolveOrderedQuantity({ quantity: 50, poQty: 50 }), null);
+test('a missing session does not display quantities', () => {
+  const rt = createDomRuntime(null, [makePoItem()]);
+  const card = rt.getEl('po-list-container').querySelectorAll('.gr-bill-card__item')[0];
+  assert.doesNotMatch(card.textContent, /\b50\b/);
+});
 
-  const staffPoQty = createDomRuntime(
-    { id: '104', name: 'Staff', roles: ['AKRA'], perms: { 'app-gr': ['receiveGR'] }, token: 'tok' },
-    [makePoItem({ quantity: null, poQty: 50, unit: 'ลัง' })]
-  );
-  const staffCard = staffPoQty.getEl('po-list-container').querySelectorAll('.gr-bill-card__item')[0].textContent.trim();
-  assert.match(staffCard, /\(ลัง\)/);
-  assert.doesNotMatch(staffCard, /\b50\b/);
+test('staff see poQty as a fallback and a real zero takes precedence', () => {
+  for (const [quantity, expected] of [[null, '50'], ['', '50'], [0, '0']]) {
+    const rt = createDomRuntime(staff, [makePoItem({ quantity, poQty: 50 })]);
+    const card = rt.getEl('po-list-container').querySelectorAll('.gr-bill-card__item')[0];
+    assert.ok(card.textContent.includes('(' + expected + ' ลัง)'));
+    rt.openFirstBill();
+    assert.equal(rt.rows()[0].getAttribute('data-ordered'), expected);
+    rt.context.readAllPOItems();
+    assert.ok(rt.spokenTexts[0].includes('จำนวน ' + expected + ' ลัง'));
+  }
+});
 
-  const supervisorPoQty = createDomRuntime(
-    { id: '203', name: 'Supervisor', roles: ['SUPERVISOR'], perms: { 'app-gr': ['receiveGR', 'approveGR'] }, token: 'tok' },
-    [makePoItem({ quantity: null, poQty: 50, unit: 'ลัง' })]
-  );
-  const supervisorCard = supervisorPoQty.getEl('po-list-container').querySelectorAll('.gr-bill-card__item')[0].textContent.trim();
-  assert.match(supervisorCard, /\(50 ลัง\)/);
+test('bill cards omit empty parentheses when both unit and quantity are missing', () => {
+  const rt = createDomRuntime(staff, [makePoItem({ quantity: null, poQty: null, unit: '' })]);
+  const card = rt.getEl('po-list-container').querySelectorAll('.gr-bill-card__item')[0];
+  assert.match(card.textContent, /แป้งสาลี/);
+  assert.doesNotMatch(card.textContent, /\(\)/);
 });

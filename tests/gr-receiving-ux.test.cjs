@@ -61,8 +61,8 @@ assert.equal(f.errors({ requireExtraUnit: true }).length, 0, 'legacy blank unit 
 f = fixture({ values: { qty: '0' } });
 assert.match(f.errors()[0].message, /อย่างน้อย 1 รายการ/);
 delete f.row.dataset.ordered;
-assert.doesNotMatch(UX.destinationSummary(f.row), /สั่ง|ยังเหลือ|รับเกิน/, 'ordered quantity remains permission gated');
-console.log('PASS receiving UX: multi-error, draft, split, stock0, negative/decimal, raw/lot, conditional units, permission-aware summary');
+assert.doesNotMatch(UX.destinationSummary(f.row), /สั่ง|ยังเหลือ|รับเกิน/, 'skip variance when no ordered quantity is available');
+console.log('PASS receiving UX: multi-error, draft, split, stock0, negative/decimal, raw/lot, conditional units, missing ordered quantity');
 
 // Ten-item partial receipt: four complete, two incomplete, four intentionally unreceived.
 const ten = Array.from({ length: 10 }, (_, i) => fixture({ values: i < 4 ? {} : i < 6 ? { 'old-stock': '' } : { qty: '0', exp: '', 'loc-floor': '', 'old-stock': '' } }));

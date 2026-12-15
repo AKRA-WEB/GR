@@ -9,7 +9,7 @@ const cacheStart = html.indexOf('const GR_CACHE_TTL =');
 const cacheEnd = html.indexOf('function mergeDeliveryPlanningIntoPendingPOs', cacheStart);
 const versionStart = html.indexOf('const CURRENT_VERSION =');
 const versionEnd = html.indexOf('    var APP_CONFIG = {', versionStart);
-const reconciliationStart = html.indexOf('    async function openReceivingInBackground()');
+const reconciliationStart = html.indexOf('    async function openReceivingInBackground(');
 const reconciliationEnd = html.indexOf('    function parseDateToInput', reconciliationStart);
 const autocompleteStart = html.indexOf('    function setupAutocomplete(inputEl)');
 const autocompleteEnd = html.indexOf('    function initExpiryInputPreview', autocompleteStart);
@@ -107,7 +107,7 @@ function versionContext(fetch) {
 
 function autocompleteContext() {
   const productInputs = { sku: { value: '' }, unit: { value: '' }, qty: { focused: false, focus() { this.focused = true; } } };
-  const row = { querySelector(selector) { return selector === '.ex-sku' ? productInputs.sku : selector === '.ex-unit' ? productInputs.unit : productInputs.qty; } };
+  const row = { dataset: {}, querySelector(selector) { return selector === '.ex-sku' ? productInputs.sku : selector === '.ex-unit' ? productInputs.unit : productInputs.qty; } };
   const events = {}, attributes = new Map();
   const input = {
     value: '', dataset: {}, nextElementSibling: { nextElementSibling: null },
@@ -147,7 +147,7 @@ test('quota recovery evicts only bounded disposable GR cache and preserves other
   const active = { pendingPOs: [{ uid: 'p-1' }] };
   const incomingBytes = new TextEncoder().encode(JSON.stringify({ _ts: Date.now(), _d: active })).length;
   storage.quotaBytes = new TextEncoder().encode(oldProducts).length + new TextEncoder().encode('other app record').length + incomingBytes - 1;
-  assert.equal(context.setCache('CACHE_GR_ACTIVE_DATA_V3', active), true);
+  assert.equal(context.setCache('CACHE_GR_ACTIVE_DATA_V4', active), true);
   assert.equal(storage.values.has(productKey), false, 'oldest disposable GR cache should be evicted to recover quota');
   assert.equal(storage.values.get(otherAppKey), 'other app record');
   assert.equal(storage.writeAttempts, 2, 'cache write retries at most once');
@@ -159,7 +159,7 @@ test('other-app-only quota exhaustion keeps a memory-only path and leaves those 
   storage.values.set('akra_main_data', 'protected record');
   storage.quotaBytes = 1;
   const context = cacheContext({ storage });
-  assert.equal(context.setCache('CACHE_GR_ACTIVE_DATA_V3', { pendingPOs: [] }), false);
+  assert.equal(context.setCache('CACHE_GR_ACTIVE_DATA_V4', { pendingPOs: [] }), false);
   assert.equal(storage.values.get('akra_gr_session'), 'signed session record');
   assert.equal(storage.values.get('akra_main_data'), 'protected record');
   assert.equal(storage.values.size, 2);
@@ -175,8 +175,8 @@ test('denied browser storage cannot interrupt the live data path', () => {
     removeItem() { throw new Error('storage access denied'); }
   };
   const context = cacheContext({ storage: denied });
-  assert.doesNotThrow(() => context.getCache('CACHE_GR_ACTIVE_DATA_V3', 1000));
-  assert.equal(context.setCache('CACHE_GR_ACTIVE_DATA_V3', { pendingPOs: [] }), false);
+  assert.doesNotThrow(() => context.getCache('CACHE_GR_ACTIVE_DATA_V4', 1000));
+  assert.equal(context.setCache('CACHE_GR_ACTIVE_DATA_V4', { pendingPOs: [] }), false);
 });
 
 test('oversized catalog entry is skipped before touching storage', () => {

@@ -1201,7 +1201,7 @@
   </div>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261209.02';
+    const CURRENT_VERSION = '20261214.01';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -1931,12 +1931,8 @@
         return hasApproveRole(window.appSession) && can('approveGR');
     }
 
-    function canViewOrderedQuantity() {
-        return hasApproveRole(window.appSession);
-    }
-
     function resolveOrderedQuantity(item) {
-        if (!canViewOrderedQuantity() || !item) return null;
+        if (!window.appSession || !item) return null;
         if (item.quantity !== undefined && item.quantity !== null && item.quantity !== '') {
             return item.quantity;
         }
@@ -1990,7 +1986,7 @@
     const GR_CACHE_MAX_ENTRY_BYTES = 2 * 1024 * 1024;
     const GR_CACHE_MAX_TOTAL_BYTES = 3 * 1024 * 1024;
     const GR_CACHE_MAX_ENTRIES = 6;
-    const GR_DISPOSABLE_CACHE_NAMES = ['CACHE_GR_ACTIVE_DATA_V3', 'CACHE_GR_ACTIVE_DATA_V2', 'CACHE_GR_PRODUCTS_V1', 'CACHE_GR_FULL_DATA_V2'];
+    const GR_DISPOSABLE_CACHE_NAMES = ['CACHE_GR_ACTIVE_DATA_V4', 'CACHE_GR_ACTIVE_DATA_V3', 'CACHE_GR_ACTIVE_DATA_V2', 'CACHE_GR_PRODUCTS_V1', 'CACHE_GR_FULL_DATA_V3', 'CACHE_GR_FULL_DATA_V2'];
     var grProductsLoaded = false;
     var grProductsLoadedFromFreshFetch = false;
     var grProductsRequestedScope = null;
@@ -2137,8 +2133,8 @@
         grActiveReadEpoch++;
         grDashboardState.loaded = false;
         grDashboardState.analytics = null;
-        removeCache('CACHE_GR_ACTIVE_DATA_V3');
-        removeCache('CACHE_GR_FULL_DATA_V2');
+        removeCache('CACHE_GR_ACTIVE_DATA_V4');
+        removeCache('CACHE_GR_FULL_DATA_V3');
     }
     function readGRActiveData(options, prefetchedPromise = null) {
         const scope = grSessionCacheScope();
@@ -3048,7 +3044,7 @@
         const loadGeneration = ++grActiveDataRequestGeneration;
         const sessionScope = grSessionCacheScope();
         restoreGRDeliveryPlanning();
-        const cachedData = getCache('CACHE_GR_ACTIVE_DATA_V3', GR_CACHE_TTL);
+        const cachedData = getCache('CACHE_GR_ACTIVE_DATA_V4', GR_CACHE_TTL);
         const cachedProducts = getCache('CACHE_GR_PRODUCTS_V1', GR_PRODUCTS_CACHE_TTL);
         if (grProductsDataScope !== sessionScope) {
             grProductsLoaded = false;
@@ -3107,7 +3103,7 @@
         if (hasAuthoritativeActiveData) {
             const productsAlreadyLoaded = (appData && appData.products) || [];
             const receivingViewWasOpen = !document.getElementById('receiving-list-view').classList.contains('hidden');
-            setCache('CACHE_GR_ACTIVE_DATA_V3', response);
+            setCache('CACHE_GR_ACTIVE_DATA_V4', response);
             grLastActiveFetchAt = Date.now();
             appData = response;
             appData.products = grProductsLoaded ? productsAlreadyLoaded : (cachedProducts ? (cachedProducts.products || []) : []);
@@ -3953,7 +3949,7 @@
         if (grCompletedLoaded && (!loadMore || grCompletedLoadedFull)) return;
 
         if (!loadMore) {
-            const cached = getCache('CACHE_GR_FULL_DATA_V2', GR_COMPLETED_CACHE_TTL);
+            const cached = getCache('CACHE_GR_FULL_DATA_V3', GR_COMPLETED_CACHE_TTL);
             if (cached) {
                 // Merge only completed fields; keep current pendingPOs/deliveryPlanning/products so a
                 // stale completed-cache snapshot cannot revert freshly refreshed active data.
@@ -3983,7 +3979,7 @@
         perfLog(loadMore ? 'completed fetch (next window)' : 'completed fetch (window)', fetchStart);
         hideDataLoading();
         if (response.success) {
-            if (!loadMore) setCache('CACHE_GR_FULL_DATA_V2', response);
+            if (!loadMore) setCache('CACHE_GR_FULL_DATA_V3', response);
             const incomingCompleted = response.grCompleted || [];
             if (loadMore && !refreshCachedWindow) {
                 const completedByUid = new Map((appData.grCompleted || []).map(item => [item.uid, item]));
@@ -4162,7 +4158,7 @@
     function applyFreshActiveReceivingData(response, { writeCache = true } = {}) {
         const sessionScope = grSessionCacheScope();
         const productsAlreadyLoaded = grProductsDataScope === sessionScope ? appData.products : [];
-        if (writeCache) setCache('CACHE_GR_ACTIVE_DATA_V3', response);
+        if (writeCache) setCache('CACHE_GR_ACTIVE_DATA_V4', response);
         grLastActiveFetchAt = Date.now();
         if (grProductsDataScope !== sessionScope) {
             grProductsLoaded = false;
