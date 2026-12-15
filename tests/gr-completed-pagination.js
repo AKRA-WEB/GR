@@ -16,6 +16,8 @@ function createContext(cachedResponse, responses) {
   context.responseFixtures = responses;
   vm.runInContext(`
     var grCompletedLoaded = false;
+    var grActiveDataRequestGeneration = 1;
+    function captureGRHistoryOwner() { return () => true; }
     var grCompletedLoadedFull = false;
     var grCompletedHasMore = false;
     var grCompletedTotal = 0;

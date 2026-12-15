@@ -739,9 +739,9 @@
   <link rel="stylesheet" href="assets/gr-workflow-ui.css?v=20261024.05">
   <link rel="stylesheet" href="assets/gr-space-preparation.css?v=20261215.01">
   <script src="js/gr-space-preparation.js?v=20261215.01" defer></script>
-  <link rel="stylesheet" href="assets/gr-delivery-calendar.css?v=20261215.03">
-  <script src="js/gr-delivery-calendar.js?v=20261215.03" defer></script>
-  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261215.06">
+  <link rel="stylesheet" href="assets/gr-delivery-calendar.css?v=20261215.07">
+  <script src="js/gr-delivery-calendar.js?v=20261215.07" defer></script>
+  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261215.07">
 </head>
 <body class="gr-shell text-gray-800 antialiased h-screen flex flex-col leading-relaxed loading-active">
 
@@ -935,7 +935,7 @@
                     <p id="gr-bill-scope-summary" class="text-xs text-gray-500 mt-1"></p>
                     <p class="text-xs text-gray-500 mt-0.5">คลิกที่แถวบิลหรือกดปุ่ม ดูรายละเอียด เพื่อตรวจสอบรายการสินค้า โลเคชั่นจัดเก็บ และผู้ดำเนินการ</p>
                   </div>
-
+                  <button type="button" class="gr-reset-filters" onclick="openAllCompletedSearch()">ค้นหาบิลทุกช่วงเวลา</button>
                 </div>
 
                 <div class="overflow-x-auto custom-scrollbar">
@@ -1221,7 +1221,7 @@
   </div>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261215.06';
+    const CURRENT_VERSION = '20261215.07';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -1425,7 +1425,8 @@
                 uid: 'local-preview-overdue-1', rowNumber: 3, refPrUid: 'local-preview-bill-2',
                 poNumber: 'PO-260912-014', vendor: 'Siam Fresh Foods', poDate: '12/09/2026', warehouse: 'W3',
                 status: 'Pending GR', displayStatus: 'Overdue', product: 'เนยจืด Anchor', quantity: 24, unit: 'ก้อน',
-                expectedDate: '', plannedDate: '12/09/2026', planSource: 'estimated_p75', daysUntil: -2,
+                expectedDate: '', plannedDate: '12/09/2026', planSource: 'estimated_p50', daysUntil: -2,
+                vendorP50LeadDays: 0, followUpDate: '13/09/2026', followUpDaysUntil: -1,
                 isPlanOverdue: true, billRemark: '', itemRemark: '', poRemark: ''
             },
             {
@@ -1440,7 +1441,7 @@
                 uid: 'local-preview-draft-1', rowNumber: 5, refPrUid: 'local-preview-bill-4',
                 poNumber: 'PO-260914-021', vendor: 'Freshline Distribution', poDate: '14/09/2026', warehouse: 'C1',
                 status: 'Draft GR', displayStatus: 'Draft GR', product: 'กล่องเบเกอรี่ 1 ปอนด์', quantity: 60, grQty: 20, unit: 'ใบ',
-                expectedDate: '16/09/2026', plannedDate: '16/09/2026', planSource: 'estimated_p75', daysUntil: 2,
+                expectedDate: '16/09/2026', plannedDate: '16/09/2026', planSource: 'confirmed', daysUntil: 2,
                 isPlanOverdue: false, billRemark: 'รอเติมจำนวนที่เหลือ', itemRemark: '', poRemark: '',
                 remark: '', receiverName: 'พนักงานคลัง C1', locIn: 'C1-1F-A-03', exp: ''
             }
@@ -1468,9 +1469,10 @@
                 daysUntil: item.daysUntil,
                 isPlanOverdue: item.isPlanOverdue,
                 vendorAvgLeadDays: 2,
-                vendorP75LeadDays: 3,
+                vendorP50LeadDays: item.vendorP50LeadDays, vendorP75LeadDays: 1,
+                followUpDate: item.followUpDate, followUpDaysUntil: item.followUpDaysUntil,
                 vendorLeadSampleCount: 12,
-                vendorLeadConfidence: 'high'
+                vendorLeadConfidence: 'limited'
             };
         });
         return {
@@ -1484,8 +1486,11 @@
         };
     }
 
-    function getLocalPreviewApiResponse(action) {
+    function getLocalPreviewApiResponse(action, data) {
         const previewData = getLocalPreviewData();
+        if (action === 'getInitialData' && data?.completedSearch) {
+            return { success: true, grCompleted: previewData.grCompleted, grCompletedSearch: data.completedSearch, grCompletedHasMore: false };
+        }
         if (action === 'getInitialData') return previewData;
         if (action === 'getProducts') return { success: true, products: previewData.products };
         if (action === 'getDeliveryPlanning') return {
@@ -1580,6 +1585,7 @@
     var grCompletedTotal = 0;
     var grCompletedNextOffset = 0;
     var grCompletedLoadedFromCache = false;
+    var grHistorySearch = null;
     const GR_COMPLETED_WINDOW_SIZE = 200;
     const GR_COMPLETED_CACHE_TTL = 30 * 60 * 1000;
     var receivingMutationInFlight = false;
@@ -2266,6 +2272,14 @@
         })();
         return grProductsLoadPromise;
     }
+    function isDeliveryEstimate(source) {
+        return source === 'estimated_p50' || source === 'estimated_p75';
+    }
+    function clearDeliveryPlanFields(item) {
+        for (const field of ['plannedDate','planSource','planReason','confirmationSource','historyPeriodDays','daysUntil','isPlanOverdue',
+            'vendorAvgLeadDays','vendorP50LeadDays','vendorP75LeadDays','vendorLeadSampleCount','vendorLeadConfidence',
+            'followUpDate','followUpDaysUntil']) delete item[field];
+    }
     function mergeDeliveryPlanningIntoPendingPOs(planByUid) {
         (appData.pendingPOs || []).forEach(item => {
             const plan = (planByUid && planByUid[item.uid]) || null;
@@ -2273,10 +2287,10 @@
             const stale = plan?.basisPoId && (item.poId !== plan.basisPoId || item.vendor !== plan.basisVendor
                 || item.poDate !== plan.basisPoDate || item.status !== plan.basisStatus
                 || (item.expectedDate || '') !== (plan.expectedDate || '')
-                || (plan.planSource === 'estimated_p75' && grDeliveryPlanningSnapshot?.revisions?.get(item.uid) !== item.spacePreparation?.sourceRevision));
-            if (!plan || stale || (plan.planSource === 'estimated_p75' && (item.status !== 'Pending GR' || item.expectedDate))) {
+                || (isDeliveryEstimate(plan.planSource) && grDeliveryPlanningSnapshot?.revisions?.get(item.uid) !== item.spacePreparation?.sourceRevision));
+            if (!plan || stale || (isDeliveryEstimate(plan.planSource) && (item.status !== 'Pending GR' || item.expectedDate))) {
                 if (stale) grDeliveryPlanningSnapshot?.knownUids?.delete(item.uid);
-                for (const field of ['plannedDate','planSource','planReason','confirmationSource','historyPeriodDays','daysUntil','isPlanOverdue','vendorAvgLeadDays','vendorP75LeadDays','vendorLeadSampleCount','vendorLeadConfidence']) delete item[field];
+                clearDeliveryPlanFields(item);
                 return;
             }
             item.expectedDate = plan.expectedDate || '';
@@ -2288,6 +2302,9 @@
             item.daysUntil = plan.daysUntil;
             item.isPlanOverdue = !!plan.isPlanOverdue;
             item.vendorAvgLeadDays = plan.vendorAvgLeadDays ?? '';
+            item.vendorP50LeadDays = plan.vendorP50LeadDays ?? '';
+            item.followUpDate = plan.followUpDate || '';
+            item.followUpDaysUntil = plan.followUpDaysUntil ?? null;
             item.vendorP75LeadDays = plan.vendorP75LeadDays ?? '';
             item.vendorLeadSampleCount = plan.vendorLeadSampleCount || 0;
             item.vendorLeadConfidence = plan.vendorLeadConfidence || 'none';
@@ -2354,7 +2371,7 @@
         request.promise = (async () => {
             const fetchStart = Date.now();
             try {
-                const response = await apiCall('getDeliveryPlanning', { bypassCache: bypassCache, perf: PERF_MODE });
+                const response = await apiCall('getDeliveryPlanning', { forecastModel: 'p50', bypassCache, perf: PERF_MODE });
                 if (!request.current()) return;
                 if (!response?.success) throw response || {};
                 if (!response.deliveryPlanning || typeof response.deliveryPlanning !== 'object' || Array.isArray(response.deliveryPlanning)
@@ -2376,9 +2393,7 @@
                     grDeliveryPlanningSnapshot = null;
                     grDeliveryPlanningLoaded = false;
                     appData.deliveryPlanning = {};
-                    (appData.pendingPOs || []).forEach(item => {
-                        for (const field of ['plannedDate','planSource','planReason','confirmationSource','historyPeriodDays','daysUntil','isPlanOverdue','vendorAvgLeadDays','vendorP75LeadDays','vendorLeadSampleCount','vendorLeadConfidence']) delete item[field];
-                    });
+                    (appData.pendingPOs || []).forEach(clearDeliveryPlanFields);
                     groupPendingPOs();
                 }
                 grDeliveryPlanningError = failure;
@@ -2421,37 +2436,42 @@
         if (status === 'GR Completed') return 'รับแล้ว';
         return status || 'ไม่ระบุสถานะ';
     }
+    function preparationDay(value) {
+        // Subtract a calendar day in UTC so the device time zone cannot shift the date.
+        const parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+        const iso = parts ? parts[3] + '-' + parts[2] + '-' + parts[1] : value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+        const date = new Date(iso + 'T00:00:00Z');
+        if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== iso) return '';
+        date.setUTCDate(date.getUTCDate() - 1);
+        return date.toISOString().slice(0,10).split('-').reverse().join('/');
+    }
     function summarizeReceivingBillPlan(groups) {
-        const items = (groups || []).flatMap(group => group.items || []);
-        let confirmedCount = 0;
-        let confirmedDate = '';
-        let confirmedDaysUntil = null;
-        let estimatedDate = '';
-        let estimatedDaysUntil = null;
-        let isPlanOverdue = false;
-        items.forEach(item => {
-            const days = (item.daysUntil === null || item.daysUntil === undefined || item.daysUntil === '') ? null : Number(item.daysUntil);
-            if (item.planSource === 'confirmed' && item.expectedDate) {
-                confirmedCount++;
-                if (!confirmedDate || confirmedDaysUntil === null || (days !== null && days < confirmedDaysUntil)) {
-                    confirmedDate = item.expectedDate;
-                    confirmedDaysUntil = days;
-                }
-            } else if (item.plannedDate && (!estimatedDate || estimatedDaysUntil === null || (days !== null && days < estimatedDaysUntil))) {
-                estimatedDate = item.plannedDate;
-                estimatedDaysUntil = days;
-            }
-            if (item.isPlanOverdue) isPlanOverdue = true;
-        });
-        const total = items.length;
+        const items = groups.flatMap(group => group.items || []);
+        const confirmed = items.filter(item => item.planSource === 'confirmed' && item.expectedDate);
+        const dated = confirmed.length ? confirmed : items.filter(item =>
+            item.status === 'Pending GR' && isDeliveryEstimate(item.planSource) && item.plannedDate);
+        const offset = item => item?.daysUntil == null || item.daysUntil === '' ? null : Number(item.daysUntil);
+        const first = dated.reduce((a,b) => !a || (offset(b) ?? Infinity) < (offset(a) ?? Infinity) ? b : a, null);
+        const expectedDate = confirmed.length ? first.expectedDate : '';
+        const plannedDate = expectedDate || first?.plannedDate || '';
+        const planSource = confirmed.length ? (confirmed.length === items.length ? 'confirmed' : 'partial')
+            : first?.planSource || 'no_data';
+        const history = first || items.find(item => item.vendorLeadSampleCount) || items[0];
+        const median = planSource === 'estimated_p50';
         return {
-            expectedDate: confirmedDate,
-            plannedDate: confirmedDate || estimatedDate,
-            daysUntil: confirmedDate ? confirmedDaysUntil : estimatedDaysUntil,
-            planSource: confirmedCount > 0 ? (confirmedCount >= total ? 'confirmed' : 'partial') : (estimatedDate ? 'estimated_p75' : 'no_data'),
-            isPlanOverdue,
-            confirmedItemCount: confirmedCount,
-            totalItemCount: total
+            expectedDate, plannedDate, planSource, daysUntil: offset(first),
+            prepareDate: preparationDay(plannedDate),
+            followUpDate: median ? first.followUpDate : '',
+            followUpDaysUntil: median ? first.followUpDaysUntil : null,
+            vendorP50LeadDays: history?.vendorP50LeadDays ?? '',
+            vendorP75LeadDays: history?.vendorP75LeadDays ?? '',
+            vendorLeadSampleCount: history?.vendorLeadSampleCount || 0,
+            vendorLeadConfidence: history?.vendorLeadConfidence || 'none',
+            historyPeriodDays: history?.historyPeriodDays,
+            isPlanOverdue: median ? Number.isInteger(first.followUpDaysUntil) && first.followUpDaysUntil < 0
+                : dated.some(item => item.isPlanOverdue),
+            confirmedItemCount: confirmed.length, totalItemCount: items.length
         };
     }
     function selectOneStatusGroupPerBill(groups) {
@@ -2512,7 +2532,7 @@
     function loadedBillItems(group) {
         const allItems = [
             ...((appData && appData.pendingPOs) || []),
-            ...((appData && appData.grCompleted) || [])
+            ...(grHistorySearch?.rows || (appData && appData.grCompleted) || [])
         ];
         const matched = allItems.filter(item => isSameBillItem(item, group));
         return matched.length ? matched : (group.items || []);
@@ -2588,6 +2608,8 @@
     }
 
     function clearReceivingFilters() {
+        clearTimeout(poListRenderTimer);
+        clearCompletedSearch();
         window.GrSpacePreparation?.resetFilter();
         document.getElementById('r-search-input').value = '';
         document.getElementById('r-status-filter').value = '';
@@ -2731,8 +2753,11 @@
         }));
     }
     function needsDeliveryFollowUp(group) {
-        return group.status === 'Pending GR' && group.planSource === 'estimated_p75'
-            && !!group.plannedDate && group.daysUntil < 0 && !isGRDeliveryPlanUnknown(group);
+        if (group.status !== 'Pending GR' || !group.plannedDate || isGRDeliveryPlanUnknown(group)) return false;
+        if (group.planSource === 'estimated_p50') {
+            return !!group.followUpDate && Number.isInteger(group.followUpDaysUntil) && group.followUpDaysUntil < 0;
+        }
+        return group.planSource === 'estimated_p75' && group.daysUntil < 0;
     }
     function isConfirmedDeliveryOverdue(group) {
         return (group.planSource === 'confirmed' || group.planSource === 'partial') && group.isPlanOverdue;
@@ -2742,7 +2767,7 @@
     function deliveryCalendarEntries(groups) {
         return groups.flatMap(group => {
             if (needsDeliveryFollowUp(group)) return [{ ...group, followUp: true }];
-            if (!group.plannedDate || group.planSource === 'estimated_p75') return [group];
+            if (!group.plannedDate || isDeliveryEstimate(group.planSource)) return [group];
             const dates = new Map();
             for (const item of group.items) {
                 if (item.planSource !== 'confirmed' || !item.expectedDate) continue;
@@ -2750,14 +2775,16 @@
                 dates.get(item.expectedDate).push(item);
             }
             return Array.from(dates, ([plannedDate, items]) => ({
-                ...group, plannedDate, items, daysUntil: items[0].daysUntil
+                ...group, plannedDate, prepareDate: preparationDay(plannedDate), items, daysUntil: items[0].daysUntil
             }));
         });
     }
     function billScheduledOn(group, offset) {
         const matches = row => row.plannedDate && row.daysUntil != null && row.daysUntil !== ''
             && Number(row.daysUntil) === Number(offset);
-        return matches(group) || group.items.some(item => item.planSource === 'confirmed' && matches(item));
+        // Undeclared legacy dates can still match a day filter but cannot trigger a forecast alert.
+        return matches(group) || group.items.some(item => matches(item) &&
+            (item.planSource === 'confirmed' || (!group.plannedDate && !item.planSource)));
     }
     function clearDeliveryPlanFilter() {
         deliveryPlanFilter = '';
@@ -2767,7 +2794,10 @@
     function setDeliveryPlanFilter(filter) {
         deliveryPlanFilter = deliveryPlanFilter === filter ? '' : filter;
         deliveryPlanDayOffset = null;
-        if (deliveryPlanFilter === 'followup') document.getElementById('r-status-filter').value = '';
+        if (deliveryPlanFilter === 'followup') {
+            clearCompletedSearch();
+            document.getElementById('r-status-filter').value = '';
+        }
         renderPOListForReceiving();
         showView('receiving-list-view');
     }
@@ -2789,7 +2819,7 @@
         const groups = getActiveReceivingBillGroups();
         const confirmed = groups.filter(g => g.planSource === 'confirmed').length;
         const partial = groups.filter(g => g.planSource === 'partial').length;
-        const estimated = groups.filter(g => g.planSource === 'estimated_p75').length;
+        const estimated = groups.filter(g => isDeliveryEstimate(g.planSource)).length;
         const dated = confirmed + partial + estimated;
         const overdue = groups.filter(isConfirmedDeliveryOverdue).length;
         const followUp = groups.filter(needsDeliveryFollowUp).length;
@@ -2855,7 +2885,7 @@
     function deliverySourceText(source) {
         if (source === 'confirmed') return 'ผู้ขายยืนยัน';
         if (source === 'partial') return 'ผู้ขายยืนยันบางรายการ';
-        if (source === 'estimated_p75') return 'คาดการณ์รับครั้งแรก';
+        if (isDeliveryEstimate(source)) return 'คาดการณ์รับครั้งแรก';
         return 'ข้อมูลไม่พอ';
     }
     function deliveryPlanReason(group) {
@@ -2875,13 +2905,12 @@
     }
     function deliveryPlanDetail(group) {
         if (!group.plannedDate) return `<p class="mt-1 text-sm text-gray-700">${esc(deliveryPlanReason(group))}</p>`;
-        const estimated = group.planSource === 'estimated_p75';
-        const sample = group.items?.find(item => item.planSource === 'estimated_p75') || group;
-        const lead = sample.vendorP75LeadDays;
-        const counts = sample.vendorLeadSampleCount;
-        const basis = estimated && counts && lead !== '' && lead != null
-            ? `<p class="text-sm mt-2">ประวัติรับครั้งแรกจากผู้ขายรายนี้ ${esc(counts)} บิล ใน ${esc(sample.historyPeriodDays || 365)} วัน${sample.vendorLeadConfidence === 'limited' ? ' · ประวัติยังน้อย' : ''}</p>
-               <p class="text-sm">ระยะเวลาที่ใช้คาดการณ์ ${esc(lead)} วันนับจากวันสั่งซื้อ</p>` : '';
+        const estimated = isDeliveryEstimate(group.planSource);
+        const median = group.planSource === 'estimated_p50';
+        const lead = median ? group.vendorP50LeadDays : group.vendorP75LeadDays;
+        const basis = estimated && group.vendorLeadSampleCount && lead !== '' && lead != null
+            ? `<p class="text-sm mt-2">คาดการณ์รับครั้งแรกจากประวัติผู้ขายใน ${esc(group.historyPeriodDays || 365)} วัน</p>
+               <p class="text-sm">${median ? 'ค่ากลาง (P50)' : 'ระยะเวลาที่ใช้คาดการณ์ (P75)'} ${esc(lead)} วันนับจากวันสั่งซื้อ${median ? ' · เกณฑ์ติดตาม (P75) ' + esc(group.vendorP75LeadDays) + ' วัน' : ''}</p>` : '';
         const moreDates = !estimated ? deliveryCalendarEntries([group]).filter(row => row.plannedDate !== group.plannedDate)
             .sort((a, b) => a.daysUntil - b.daysUntil) : [];
         return `<div class="mt-1">${deliveryPlanBadge(group)}</div>${basis}
@@ -2894,25 +2923,29 @@
         if (!group.plannedDate) {
             return `<div class="text-[11px] text-gray-400 bg-gray-50 border border-gray-100 px-2 py-1 rounded-lg">ยังไม่มีแผนรับ</div>`;
         }
+        const arrival = esc(displayGRDate(group.plannedDate));
+        const prep = group.prepareDate && group.status === 'Pending GR'
+            ? `<span>เตรียมพื้นที่ ${esc(displayGRDate(group.prepareDate))}</span>` : '';
         if (group.planSource === 'partial') {
-            return `<div class="gr-partial-plan-badge text-[11px] font-bold border px-2 py-1 rounded-lg bg-brand-orangeLight text-brand-orange border-brand-orange/30">
-                <span>ยืนยัน ${esc(group.confirmedItemCount)}/${esc(group.totalItemCount)} รายการ</span>
-                <span class="font-medium opacity-80"> · วันแรกที่ยืนยัน ${esc(displayGRDate(group.plannedDate))} · ยังไม่ใช่วันครบทั้งบิล</span>
+            return `<div class="gr-partial-plan-badge gr-card-plan gr-plan-partial">
+                <strong>ยืนยัน ${esc(group.confirmedItemCount)}/${esc(group.totalItemCount)} รายการ</strong>
+                <span>วันแรกที่ยืนยัน ${arrival} · ยังไม่ใช่วันครบทั้งบิล</span>${prep}
             </div>`;
         }
-        if (needsDeliveryFollowUp(group)) {
-            return `<div class="gr-plan-followup border px-2 py-1 rounded-lg text-sm">
-                <strong>เลยวันคาดการณ์ · รอติดตาม</strong>
-                <span>คาดว่าจะรับ ${esc(displayGRDate(group.plannedDate))} · ผ่านมา ${Math.abs(group.daysUntil)} วัน</span>
-            </div>`;
+        if (group.planSource === 'confirmed') {
+            return `<div class="gr-card-plan gr-plan-confirmed"><strong>${arrival} · ผู้ขายยืนยัน</strong>${prep}</div>`;
         }
-        var cls = group.planSource === 'confirmed' ? 'gr-plan-confirmed' : 'bg-blue-50 text-brand-blue border-brand-blueLight';
-        var metaText = group.planSource === 'estimated_p75'
-            ? 'คาดการณ์รับครั้งแรก: ' + deliveryPlanText(group)
-            : deliveryPlanText(group) + ' · ' + deliverySourceText(group.planSource);
-        return `<div class="text-[11px] font-bold border px-2 py-1 rounded-lg ${cls}">
-            <span>${esc(displayGRDate(group.plannedDate))}</span>
-            <span class="font-medium opacity-80"> · ${esc(metaText)}</span>
+        const tracking = needsDeliveryFollowUp(group);
+        const median = group.planSource === 'estimated_p50';
+        const deadline = median && group.followUpDate ? esc(displayGRDate(group.followUpDate)) : '';
+        const basis = group.vendorLeadSampleCount
+            ? `<small>ประวัติ ${esc(group.vendorLeadSampleCount)} บิล · ${group.vendorLeadSampleCount < 20 ? 'ประวัติยังน้อย' : 'ข้อมูลเพียงพอ'}</small>` : '';
+        return `<div class="gr-card-plan ${tracking ? 'gr-plan-followup' : 'gr-plan-estimated'}">
+            ${tracking ? '<strong>เลยวันคาดการณ์ · รอติดตาม</strong>' : ''}
+            <strong>คาดการณ์รับครั้งแรก ${arrival}${median ? '' : ' (P75)'}</strong>
+            ${prep}
+            ${deadline ? `<span>${tracking ? 'เลยเกณฑ์ติดตาม' : 'ติดตามหากเลย'} ${deadline}</span>` : ''}
+            ${basis}
         </div>`;
     }
     function cleanDirectPoRemark(text) {
@@ -3164,6 +3197,7 @@
             window.GrSpacePreparation?.accept(response);
             appData.products = grProductsLoaded ? productsAlreadyLoaded : (cachedProducts ? (cachedProducts.products || []) : []);
             restoreGRDeliveryPlanning();
+            grHistorySearch = null;
             grCompletedLoaded = false;
             grCompletedLoadedFull = false;
             grCompletedHasMore = false;
@@ -3172,7 +3206,7 @@
             groupPendingPOs();
             clearCurrentGRReconciliations();
             if (document.getElementById('r-status-filter').value === 'GR Completed') {
-                await ensureCompletedLoaded();
+                await refreshCompletedSearch();
             }
             renderPOListForReceiving();
             grActiveDataRendered = true;
@@ -3892,10 +3926,11 @@
     }
 
     function groupPendingPOs() {
+      if (grHistorySearch && !grHistorySearch.ownsSession()) grHistorySearch = null;
       const groups = {};
       const allPOs = [
         ...(appData.pendingPOs || []),
-        ...(appData.grCompleted || [])
+        ...(grHistorySearch?.rows || appData.grCompleted || [])
       ];
       allPOs.forEach(po => {
         const key = poBillGroupKey(po, '|' + (po.status || '') + '|' + (po.receivingEventId || ''));
@@ -3908,21 +3943,7 @@
                 poDate: po.poDate,
                 warehouse: po.warehouse,
                 status: po.status,
-                expectedDate: po.expectedDate || '',
-                plannedDate: po.plannedDate || '',
-                planSource: po.planSource || 'no_data',
                 planReason: po.planReason || '',
-                daysUntil: (po.daysUntil === null || po.daysUntil === undefined) ? null : Number(po.daysUntil),
-                isPlanOverdue: !!po.isPlanOverdue,
-                vendorAvgLeadDays: po.vendorAvgLeadDays ?? '',
-                vendorP75LeadDays: po.vendorP75LeadDays ?? '',
-                vendorLeadSampleCount: po.vendorLeadSampleCount || 0,
-                vendorLeadConfidence: po.vendorLeadConfidence || 'none',
-                confirmedCount: 0,
-                confirmedDate: '',
-                confirmedDaysUntil: null,
-                estimatedDate: '',
-                estimatedDaysUntil: null,
                 billRemark: po.billRemark || '',
                 extraItems: [],
                 items: []
@@ -3931,41 +3952,11 @@
         if (!groups[key].billRemark && po.billRemark) {
             groups[key].billRemark = po.billRemark;
         }
-        const poDays = (po.daysUntil === null || po.daysUntil === undefined || po.daysUntil === '') ? null : Number(po.daysUntil);
-        if (po.planSource === 'confirmed' && po.expectedDate) {
-            groups[key].confirmedCount++;
-            if (groups[key].confirmedDaysUntil === null || (poDays !== null && poDays < groups[key].confirmedDaysUntil)) {
-                groups[key].confirmedDaysUntil = poDays;
-                groups[key].confirmedDate = po.expectedDate;
-            }
-        } else if (po.plannedDate) {
-            if (groups[key].estimatedDaysUntil === null || (poDays !== null && poDays < groups[key].estimatedDaysUntil)) {
-                groups[key].estimatedDaysUntil = poDays;
-                groups[key].estimatedDate = po.plannedDate;
-            }
-        }
-        if (po.isPlanOverdue) groups[key].isPlanOverdue = true;
         groups[key].extraItems = mergeBillExtras([groups[key].extraItems, po.extraItems || []]);
         groups[key].items.push(po);
       });
-      // Finalize bill-level plan: a single confirmed item must not paint the whole bill confirmed.
-      Object.values(groups).forEach(g => {
-        const total = g.items.length;
-        g.confirmedItemCount = g.confirmedCount;
-        g.totalItemCount = total;
-        if (g.confirmedCount > 0) {
-            g.expectedDate = g.confirmedDate;
-            g.plannedDate = g.confirmedDate;
-            g.daysUntil = g.confirmedDaysUntil;
-            g.planSource = (g.confirmedCount >= total) ? 'confirmed' : 'partial';
-        } else if (g.estimatedDate) {
-            g.plannedDate = g.estimatedDate;
-            g.daysUntil = g.estimatedDaysUntil;
-            g.planSource = 'estimated_p75';
-        } else {
-            g.planSource = 'no_data';
-        }
-      });
+      // Use the same date, sample and threshold for filtered cards, default cards and calendar.
+      Object.values(groups).forEach(g => Object.assign(g, summarizeReceivingBillPlan([g])));
       groupedPOs = Object.values(groups).sort((a, b) => {
         let getScore = (group) => {
             if (group.isPlanOverdue && group.status === 'Pending GR') return 6;
@@ -3989,23 +3980,105 @@
       });
     }
 
+    function openAllCompletedSearch() {
+        clearReceivingFilters();
+        document.getElementById('r-status-filter').value = 'GR Completed';
+        const input = document.getElementById('r-search-input');
+        input.value = document.getElementById('dashboard-bill-search').value.trim();
+        showView('receiving-list-view');
+        input.focus();
+        return handleStatusFilterChange();
+    }
+
+    function clearCompletedSearch() {
+        if (!grHistorySearch) return;
+        grHistorySearch = null;
+        groupPendingPOs();
+    }
+
+    function captureGRHistoryOwner() {
+        const owner = window.appSession;
+        if (isLocalPreviewMode()) return () => isLocalPreviewMode() && window.appSession === owner;
+        let token;
+        try { token = getSessionToken(); } catch (_) { return () => false; }
+        const snapshot = { owner, token, scope: grSessionCacheScope(), stamp: window.AkraModule?.sessionStamp?.() };
+        return () => !!token && isGRSessionOwnerCurrent(snapshot);
+    }
+
+    // Keep a query's matches separate from the cached, unfiltered history window.
+    async function refreshCompletedSearch() {
+        const input = document.getElementById('r-search-input');
+        const query = input.value.trim();
+        if (!query) {
+            clearCompletedSearch();
+            await ensureCompletedLoaded();
+            return;
+        }
+        const state = { rows: [], loading: true, failed: false, ownsSession: captureGRHistoryOwner() };
+        if (!state.ownsSession()) return;
+        const generation = grActiveDataRequestGeneration;
+        const current = () => state === grHistorySearch && state.ownsSession() && generation === grActiveDataRequestGeneration
+            && document.getElementById('r-status-filter').value === 'GR Completed' && input.value.trim() === query;
+        grHistorySearch = state;
+        groupPendingPOs();
+        renderPOListForReceiving();
+        const matches = new Map();
+        let offset = 0;
+        try {
+            while (current()) {
+                const result = await apiCall('getInitialData', {
+                    includeCompleted: true, includeProducts: false, includeDeliveryPlanning: false,
+                    completedSearch: query, completedLimit: GR_COMPLETED_WINDOW_SIZE, completedOffset: offset
+                });
+                if (!current()) return;
+                if (!result?.success || result.grCompletedSearch !== query || !Array.isArray(result.grCompleted)
+                    || typeof result.grCompletedHasMore !== 'boolean') throw new Error('invalid_completed_search');
+                for (const row of result.grCompleted) matches.set(row.uid, row);
+                if (!result.grCompletedHasMore) break;
+                const next = result.grCompletedNextOffset;
+                if (!Number.isSafeInteger(next) || next <= offset || next >= result.grCompletedTotal) {
+                    throw new Error('invalid_completed_search_page');
+                }
+                offset = next;
+            }
+            if (!current()) return;
+            state.rows = Array.from(matches.values());
+        } catch {
+            if (!current()) return;
+            state.failed = true;
+        }
+        state.loading = false;
+        groupPendingPOs();
+    }
+
     function schedulePOListRender() {
         clearTimeout(poListRenderTimer);
-        poListRenderTimer = setTimeout(renderPOListForReceiving, 200);
+        poListRenderTimer = setTimeout(() => {
+            if (document.getElementById('r-status-filter').value === 'GR Completed') return handleStatusFilterChange();
+            renderPOListForReceiving();
+        }, 250);
     }
 
     async function handleStatusFilterChange() {
+        clearTimeout(poListRenderTimer);
         const filterStatus = document.getElementById('r-status-filter').value;
         if (deliveryPlanFilter === 'followup' && ['Draft GR', 'Pending Review', 'GR Completed'].includes(filterStatus)) deliveryPlanFilter = '';
         if (['Draft GR', 'Pending Review', 'GR Completed'].includes(filterStatus)) window.GrSpacePreparation?.resetFilter();
         if (filterStatus === 'GR Completed') {
-            await ensureCompletedLoaded();
+            deliveryPlanFilter = '';
+            deliveryPlanDayOffset = null;
+            await refreshCompletedSearch();
+        } else {
+            clearCompletedSearch();
         }
         renderPOListForReceiving();
     }
 
     async function ensureCompletedLoaded(loadMore = false) {
         if (grCompletedLoaded && (!loadMore || grCompletedLoadedFull)) return;
+        const ownsSession = captureGRHistoryOwner();
+        if (!ownsSession()) return;
+        const generation = grActiveDataRequestGeneration;
 
         if (!loadMore) {
             const cached = getCache('CACHE_GR_FULL_DATA_V3', GR_COMPLETED_CACHE_TTL);
@@ -4037,6 +4110,7 @@
         const response = await apiCall('getInitialData', options);
         perfLog(loadMore ? 'completed fetch (next window)' : 'completed fetch (window)', fetchStart);
         hideDataLoading();
+        if (!ownsSession() || generation !== grActiveDataRequestGeneration) return;
         if (response.success) {
             if (!loadMore) setCache('CACHE_GR_FULL_DATA_V3', response);
             const incomingCompleted = response.grCompleted || [];
@@ -4090,7 +4164,11 @@
                 if (isCompleted) return false;
             }
             
-            if(search && !g.searchText.includes(search)) return false;
+            if (search && isCompleted) {
+                const matches = g.items.some(item => [item.vendor, item.poNumber, item.product, item.sku, item.billRemark, item.itemRemark, item.remark]
+                    .some(value => String(value || '').toLowerCase().includes(search)));
+                if (!matches) return false;
+            } else if (search && !g.searchText.includes(search)) return false;
             if (deliveryPlanFilter === 'overdue' && !isConfirmedDeliveryOverdue(g)) return false;
             if (deliveryPlanFilter === 'followup' && !needsDeliveryFollowUp(g)) return false;
             if (deliveryPlanFilter === 'day' && !billScheduledOn(g, deliveryPlanDayOffset)) return false;
@@ -4105,6 +4183,7 @@
     }
 
     function renderPOListForReceiving() {
+        if (grHistorySearch && !grHistorySearch.ownsSession()) clearCompletedSearch();
         const container = document.getElementById('po-list-container');
         const filterStatus = document.getElementById('r-status-filter').value;
         const hasFilters = Boolean(filterStatus || document.getElementById('r-warehouse-filter').value || document.getElementById('r-search-input').value.trim() || deliveryPlanFilter || window.GrSpacePreparation?.filter);
@@ -4116,9 +4195,14 @@
         const clearButton = document.getElementById('gr-clear-list-filters');
         if (clearButton) clearButton.hidden = !hasFilters;
 
-        document.getElementById('pending-count').innerText = filterStatus === 'GR Completed'
-            ? `แสดง ${displayGroups.length} บิล · จากประวัติที่โหลดแล้ว ${beforeWarehouse} บิล`
-            : displayGroups.length === beforeWarehouse ? `${displayGroups.length} บิล` : `${displayGroups.length} จาก ${beforeWarehouse} บิล`;
+        const history = filterStatus === 'GR Completed';
+        const search = history && grHistorySearch;
+        const searchBox = document.getElementById('r-search-input');
+        searchBox.placeholder = history ? 'ค้นหาทุกช่วงเวลา · สินค้า รหัสสินค้า ผู้ขาย เลข PO หรือหมายเหตุ' : 'ค้นหาสินค้า ผู้ขาย หรือเลข PO';
+        const countText = displayGroups.length === beforeWarehouse ? `${displayGroups.length} บิล` : `${displayGroups.length} จาก ${beforeWarehouse} บิล`;
+        document.getElementById('pending-count').innerText = !history ? countText
+            : search?.loading ? 'กำลังค้นหาทุกช่วงเวลา…' : search?.failed ? 'ค้นหาไม่สำเร็จ'
+            : search ? `พบ ${countText} · ทุกช่วงเวลา` : `แสดง ${countText} · ${grCompletedHasMore ? 'จากประวัติที่โหลดแล้ว' : 'ประวัติทั้งหมด'}`;
         let htmlStr = '';
 
         displayGroups.forEach(group => {
@@ -4204,9 +4288,13 @@
                 </div>
             </div>`;
         });
-        if (filterStatus === 'GR Completed' && grCompletedHasMore && !grCompletedLoadedFull) {
+        if (search?.loading) {
+            htmlStr = '<div role="status" class="col-span-full p-6 text-center text-slate-600">กำลังค้นหาประวัติทุกช่วงเวลา…</div>';
+        } else if (search?.failed) {
+            htmlStr = '<div role="alert" class="col-span-full p-6 text-center text-slate-600">ค้นหาประวัติไม่สำเร็จ <button type="button" class="gr-reset-filters" onclick="handleStatusFilterChange()">ลองอีกครั้ง</button></div>';
+        } else if (history && !search && grCompletedHasMore && !grCompletedLoadedFull) {
             const remainingBills = Math.max(0, grCompletedTotal - grCompletedNextOffset);
-            htmlStr += `<button type="button" onclick="loadMoreCompletedGR()" class="w-full mt-1 py-3 text-sm font-semibold text-brand-blue bg-white border border-brand-blue/30 rounded-lg hover:bg-brand-blueLight transition col-span-full">โหลดประวัติเพิ่ม (${remainingBills} บิลที่เหลือ)</button>`;
+            htmlStr += `<button type="button" onclick="loadMoreCompletedGR()" class="w-full mt-1 py-3 text-sm font-semibold text-brand-blue bg-white border border-brand-blue/30 rounded-lg hover:bg-brand-blueLight transition col-span-full">โหลดประวัติเพิ่ม (${remainingBills} กลุ่มบิลที่เหลือ)</button>`;
         }
         container.innerHTML = htmlStr || `<div class="col-span-full p-6 text-center text-slate-600">${hasFilters ? 'ไม่พบบิลตามตัวกรองนี้ · ล้างตัวกรองเพื่อดูรายการอื่น' : 'ยังไม่มีงานรับสินค้าที่รอดำเนินการ'}</div>`; lucide.createIcons({ root: container });
         renderGRReconciliationNotice();
@@ -4240,6 +4328,7 @@
         appData = response;
         window.GrSpacePreparation?.accept(response);
         appData.products = productsAlreadyLoaded || [];
+        grHistorySearch = null;
         grCompletedLoaded = false;
         grCompletedLoadedFull = false;
         grCompletedHasMore = false;

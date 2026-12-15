@@ -228,6 +228,16 @@
 }
 #po-list-container .gr-bill-card__item p span + span { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .gr-list-date { margin: auto 0 10px; }
+.gr-card-plan {
+    display: grid;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.gr-card-plan small { font-size: 12px; font-weight: 500; }
+.gr-card-plan.gr-plan-followup { color: #92343f; background: #ffe4e6; }
 .gr-list-date > div { padding: 7px 10px; font-size: 13px; line-height: 1.5; }
 .gr-list-date .gr-plan-followup {
     color: var(--followup-ink);

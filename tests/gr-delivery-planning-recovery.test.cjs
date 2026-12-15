@@ -198,3 +198,96 @@ test('undated detail explains the next step once, including sparse or missing hi
     assert.match(view,expected);assert.doesNotMatch(view,/ยังประเมินไม่ได้|ข้อมูลไม่พอ|ยังไม่มีแผนรับ|ค่าคาดการณ์ยังไม่ผ่าน/);
  }
 });
+
+test('P50 is the scheduled arrival, P75 is the last day before a follow-up, even on a warm plan',async()=>{
+ const f=rig(),{c}=f, item=c.appData.pendingPOs[0];
+ Object.assign(item,{poId:'original',poDate:'29/12/2026',warehouse:'W2'});
+ const plan={basisPoId:item.poId,basisPoDate:item.poDate,basisVendor:item.vendor,basisStatus:item.status,
+   plannedDate:'01/01/2027',planSource:'estimated_p50',vendorLeadSampleCount:8,vendorLeadConfidence:'limited',
+   vendorP50LeadDays:3,vendorP75LeadDays:5,followUpDate:'03/01/2027',daysUntil:-1,followUpDaysUntil:1};
+ f.setHandler(async()=>response(200,{success:true,deliveryPlanning:{modelStatus:'historical_p50'},planByUid:{[item.uid]:plan}}));
+ for(const remaining of [1,0,-1]){
+   Object.assign(plan,{daysUntil:remaining-2,followUpDaysUntil:remaining,isPlanOverdue:remaining<0});
+   await c.loadGRDeliveryPlanningBackground(true);
+   assert.equal(f.calls.at(-1).data.forecastModel,'p50');
+   const [group]=c.getActiveReceivingBillGroups();
+   assert.equal(group.planSource,'estimated_p50');assert.equal(group.plannedDate,'01/01/2027');
+   assert.equal(group.prepareDate,'31/12/2026');assert.equal(group.followUpDate,'03/01/2027');
+   assert.equal(c.needsDeliveryFollowUp(group),remaining<0);
+   assert.equal(!!c.deliveryCalendarEntries([group])[0].followUp,remaining<0);
+   const card=c.deliveryPlanBadge(group),detail=c.deliveryPlanDetail(group);
+   assert.match(card,/31\/12\/2026/);assert.match(card,/8 บิล/);assert.match(card,/ประวัติยังน้อย/);
+   assert.match(detail,/P50/);assert.match(detail,/P75/);assert.match(detail,/03\/01\/2027/);
+   assert.equal(card.includes('รอติดตาม'),remaining<0);
+   c.setDeliveryPlanFilter('followup');assert.equal(c.getFilteredReceivingGroups().length,remaining<0?1:0);
+   c.clearReceivingFilters();
+ }
+ item.spacePreparation={sourceRevision:'new'}; c.restoreGRDeliveryPlanning();
+ for(const key of ['plannedDate','vendorP50LeadDays','followUpDate','followUpDaysUntil'])assert.equal(item[key],undefined);
+});
+
+test('confirmed item wins even with a stale estimate on the same bill, preparation rolls over correctly',()=>{
+ const f=rig(), {c}=f, item=c.appData.pendingPOs[0];c.grDeliveryPlanningLoaded=true;
+ const confirmed={...item,uid:'conf',expectedDate:'01/03/2024',plannedDate:'01/03/2024',planSource:'confirmed',daysUntil:1};
+ Object.assign(item,{plannedDate:'25/02/2024',planSource:'estimated_p50',daysUntil:-4,followUpDaysUntil:-1,followUpDate:'28/02/2024',isPlanOverdue:true});
+ c.appData.pendingPOs.push(confirmed);c.groupPendingPOs();
+ const [group]=c.getActiveReceivingBillGroups();
+ assert.equal(group.planSource,'partial');assert.equal(group.prepareDate,'29/02/2024');
+ assert.equal(c.needsDeliveryFollowUp(group),false);assert.equal(c.isConfirmedDeliveryOverdue(group),false);
+ assert.doesNotMatch(c.deliveryPlanDetail(group),/P50|P75/);
+ assert.equal(c.deliveryCalendarEntries([group])[0].prepareDate,'29/02/2024');
+});
+
+test('completed search auto-pages the matched server results, keeps whole events and restores the default window',async()=>{
+ const f=rig(),{c,node}=f, active=c.appData.pendingPOs;
+ const receipt=(uid,sku,receivingEventId,poNumber='PO old')=>({uid,poNumber,sku,product:'แป้ง',status:'GR Completed',vendor:'Vendor',receivingEventId,warehouse:'W1'});
+ const first=receipt('recent','NEW','recent','PO recent');
+ c.appData.grCompleted=[first];c.grCompletedLoaded=true;c.grCompletedHasMore=true;c.grCompletedNextOffset=200;c.grCompletedTotal=760;
+ node('r-status-filter').value='GR Completed';node('r-search-input').value='  Old%_  ';
+ f.setHandler(async({data})=>{
+   const second=data.completedOffset>0;
+   return response(200,{success:true,grCompletedSearch:data.completedSearch,grCompletedTotal:201,grCompletedHasMore:!second,
+     grCompletedNextOffset:second?201:200,grCompleted:second?[receipt('other','OLD%_','evt3','PO older')]:
+     [receipt('found','old%_','evt1'),receipt('sibling','different','evt1'),receipt('unrelated','new','evt2')]});
+ });
+ await c.handleStatusFilterChange();
+ assert.deepEqual(f.calls.map(x=>[x.data.completedSearch,x.data.completedOffset||0]),[['Old%_',0],['Old%_',200]]);
+ assert.equal(c.getFilteredReceivingGroups().length,2);
+ assert.equal(c.getFilteredReceivingGroups().find(g=>g.receivingEventId==='evt1').items.length,2);
+ assert.equal(c.appData.pendingPOs,active);
+ assert.doesNotMatch(node('po-list-container').innerHTML,/โหลดประวัติเพิ่ม/);
+ node('r-search-input').value='';await c.handleStatusFilterChange();
+ assert.deepEqual(Array.from(c.getFilteredReceivingGroups(),g=>g.poNumber),['PO recent']);
+ assert.equal(c.grCompletedNextOffset,200);assert.equal(f.calls.length,2);
+});
+
+test('stale history requests, clearing, a new session and an old API cannot silently replace complete results',async()=>{
+ const f=rig(),{c,node}=f; const input=node('r-search-input');
+ node('r-status-filter').value='GR Completed';
+ const result=q=>response(200,{success:true,grCompletedSearch:q,grCompletedTotal:1,grCompletedHasMore:false,grCompletedNextOffset:1,
+   grCompleted:[{uid:q,vendor:q,poNumber:q,status:'GR Completed',product:q}]});
+ let release;f.setHandler(({data})=>data.completedSearch==='old'?new Promise(resolve=>{release=()=>resolve(result('old'));}):result(data.completedSearch));
+ input.value='old';const delayed=c.handleStatusFilterChange();await tick();
+ input.value='new';await c.handleStatusFilterChange();release();await delayed;
+ assert.deepEqual(Array.from(c.getFilteredReceivingGroups(),g=>g.poNumber),['new']);
+ input.value='old';const reset=c.handleStatusFilterChange();await tick();c.clearReceivingFilters();release();await reset;
+ assert.equal(c.getFilteredReceivingGroups()[0].status,'Pending GR');
+ node('r-status-filter').value='GR Completed';input.value='old';
+ const outdated=c.handleStatusFilterChange();await tick();f.setStamp('main-two');release();await outdated;
+ assert.equal(c.groupedPOs.some(g=>g.poNumber==='old'),false);
+ f.setHandler(()=>response(200,{success:true,grCompleted:[],grCompletedHasMore:false}));
+ input.value='legacy';await c.handleStatusFilterChange();
+ assert.match(node('po-list-container').innerHTML,/ค้นหาประวัติไม่สำเร็จ/);
+});
+
+test('a token refresh during a history request and a changed owner on a warm rebuild discard the old results',async()=>{
+ const f=rig(),{c,node}=f;node('r-status-filter').value='GR Completed';node('r-search-input').value='test';
+ const result=()=>response(200,{success:true,grCompletedSearch:'test',grCompletedTotal:1,grCompletedHasMore:false,grCompletedNextOffset:1,
+   grCompleted:[{uid:'matched',poNumber:'test',status:'GR Completed',product:'test'}]});
+ let release;f.setHandler(()=>new Promise(resolve=>{release=()=>resolve(result());}));
+ const request=c.handleStatusFilterChange();await tick();f.owner.token='changed';release();await request;
+ assert.equal(c.groupedPOs.some(g=>g.poNumber==='test'),false);
+ f.setHandler(result);await c.handleStatusFilterChange();assert.equal(c.getFilteredReceivingGroups().length,1);
+ f.window.appSession={...f.owner,identityId:'00000000-0000-4000-8000-000000000002'};
+ c.groupPendingPOs();assert.equal(c.groupedPOs.some(g=>g.poNumber==='test'),false);
+});

@@ -82,7 +82,7 @@ button.gr-followup-filter[aria-pressed=true]::before { content: '✓ '; }
 }
 .gr-cal-badge[data-source=confirmed] { color: #116037; background: #d9f7e5; }
 .gr-cal-badge[data-source=partial] { color: #854008; background: #fef3c7; }
-.gr-cal-badge[data-source=estimated_p75] { color: #173f95; background: #e2eeff; }
+.gr-cal-badge:is([data-source=estimated_p50], [data-source=estimated_p75]) { color: #173f95; background: #e2eeff; }
 .gr-cal-badge b { font-weight: 800; }
 .gr-cal-vendor { min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .gr-cal-grid {
@@ -126,6 +126,9 @@ button.gr-followup-filter[aria-pressed=true]::before { content: '✓ '; }
     margin-bottom: 8px;
 }
 .gr-cal-order .gr-cal-badge { justify-self: start; }
+.gr-cal-timing { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 5px; font-size: 14px; }
+.gr-cal-timing time { white-space: nowrap; }
+.gr-cal-followup { color: #52637a; font-weight: 500; }
 .gr-cal-reason, .gr-cal-meta, .gr-cal-empty { display: block; color: #52637a; font-size: 14px; font-weight: 400; }
 .gr-cal-empty { background: #f8fafc; border-radius: 10px; padding: 16px; }
 .gr-cal-link { color: #1d4ed8; font-size: 14px; }

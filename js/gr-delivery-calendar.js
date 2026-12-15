@@ -7,6 +7,7 @@
     const sources = {
         confirmed: ['✓', 'ยืนยันแล้ว'],
         partial: ['◐', 'ยืนยันบางรายการ'],
+        estimated_p50: ['≈', 'คาดการณ์รับครั้งแรก (P50)'],
         estimated_p75: ['≈', 'คาดการณ์จากประวัติผู้ขาย'],
         followup: ['!', 'เลยวันคาดการณ์ · รอติดตาม']
     };
@@ -17,6 +18,7 @@
     // Calendar calculations use UTC midnight after resolving the Bangkok civil date.
     const bangkok = ms => iso(new Date(ms + 7 * 3600000));
     const dayDate = day => new Date(day + 'T00:00:00Z');
+    const isForecast = group => group.planSource === 'estimated_p50' || group.planSource === 'estimated_p75';
     let view;
 
     function dayKey(value) {
@@ -67,19 +69,36 @@
             <div class="gr-cal-grid" role="group" aria-label="วันที่สินค้าเข้า">${cells}</div>`;
     }
 
+    function schedule(group) {
+        const prepare = dayKey(group.prepareDate);
+        const cutoff = group.planSource === 'estimated_p50' && dayKey(group.followUpDate);
+        if (!prepare && !cutoff) return '';
+        return `<span class="gr-cal-timing">
+            ${prepare ? `<span class="gr-cal-prepare">เตรียมพื้นที่ <time datetime="${prepare}">${esc(displayGRDate(group.prepareDate))}</time></span>` : ''}
+            ${cutoff ? `<span class="gr-cal-followup">${group.followUp ? 'เลยวันที่' : 'ติดตามหากเลย'} <time datetime="${cutoff}">${esc(displayGRDate(group.followUpDate))}</time> (P75)</span>` : ''}
+        </span>`;
+    }
+
     function details(bills, undated, selected, page) {
         const title = undated ? 'ยังไม่ระบุวันเข้า' : dateLabel.format(dayDate(selected));
         const pages = Math.ceil(bills.length / pageSize);
         const rows = bills.slice(page * pageSize, (page + 1) * pageSize).map(group => {
             let label = sources[group.displaySource]?.[1];
             if (group.planSource === 'partial') label = `ยืนยัน ${group.confirmedItemCount || 0}/${group.totalItemCount || group.items.length} รายการ`;
-            if (group.planSource === 'estimated_p75' && group.vendorLeadSampleCount) {
-                label = `${group.followUp ? label : 'คาดการณ์'} · ประวัติ ${group.vendorLeadSampleCount} บิล` + (group.vendorLeadConfidence === 'limited' ? ' · ข้อมูลน้อย' : '');
+            if (isForecast(group)) {
+                const count = Number(group.vendorLeadSampleCount);
+                if (group.planSource === 'estimated_p50') {
+                    label = (group.followUp ? 'รอติดตาม · ' : '') + sources.estimated_p50[1];
+                } else if (!group.followUp && count) label = 'คาดการณ์';
+                if (Number.isSafeInteger(count) && count > 0) {
+                    label += ` · ประวัติ ${count} บิล` + (count < 20 ? ' · ข้อมูลน้อย' : '');
+                }
             }
             const note = undated ? `<span class="gr-cal-reason">${esc(deliveryPlanReason(group))}</span>` : badge(group.displaySource, label);
             return `<button type="button" class="gr-cal-order" data-cal-open="${esc(group.index)}">
                 <span><strong>${esc(group.vendor || 'ไม่ระบุผู้ขาย')}</strong>
-                <span class="gr-cal-meta">${esc(group.poNumber || '-')} · ${esc(group.warehouse || '-')} · ${group.items.length} รายการ · ${esc(receivingStatusLabel(group.status))}</span></span>
+                <span class="gr-cal-meta">${esc(group.poNumber || '-')} · ${esc(group.warehouse || '-')} · ${group.items.length} รายการ · ${esc(receivingStatusLabel(group.status))}</span>
+                ${undated ? '' : schedule(group)}</span>
                 ${note}<span class="gr-cal-link">เปิดบิล ›</span></button>`;
         }).join('');
         const pagination = pages > 1 ? `<div class="gr-cal-nav">
@@ -100,7 +119,10 @@
             const key = Object.hasOwn(sources, group.planSource) && dayKey(group.plannedDate);
             if (!key) { undated.push(group); continue; }
             if (!days.has(key)) days.set(key, []);
-            days.get(key).push({ ...group, displaySource: group.followUp ? 'followup' : group.planSource });
+            // Passing the median alone never triggers tracking. The list supplies
+            // the P75 decision, and a confirmed supplier date takes precedence.
+            const displaySource = isForecast(group) && group.followUp ? 'followup' : group.planSource;
+            days.get(key).push({ ...group, displaySource });
         }
         if (!view || view.owner !== window.appSession) {
             view = { owner: window.appSession, selected: today, tab: 'month', page: 0 };

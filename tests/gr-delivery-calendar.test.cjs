@@ -20,6 +20,7 @@ function fixture(groups) {
     code.runInNewContext({
         window, Date: DateStub, esc: value => String(value).replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
         receivingStatusLabel: () => 'รอรับ', deliveryPlanReason: group => group.reason || 'ข้อมูลไม่พอ',
+        displayGRDate: value => value,
         openReceivingDetail: (index, options) => f.opened.push([index, options.refresh]),
         setDeliveryPlanDayFilter: offset => f.filters.push(offset)
     });
@@ -71,6 +72,53 @@ test('a past forecast is orange in the grid and drill-down without changing its 
     assert.deepEqual(f.opened, [[10, true]]);
     f.click({ calFilter: '' });
     assert.deepEqual(f.filters, [-1]);
+});
+
+test('P50 stays on its first-arrival date through P75 and only an explicit follow-up changes its state', () => {
+    const estimate = {
+        prepareDate: '13/12/2026', followUpDate: '15/12/2026', daysUntil: -1,
+        followUpDaysUntil: 0, followUp: false, vendorLeadSampleCount: 19, vendorLeadConfidence: 'limited'
+    };
+    const f = fixture([bill(41, '14/12/2026', 'estimated_p50', estimate)]);
+    assert.match(f.html(), /data-source="estimated_p50"/);
+    assert.doesNotMatch(f.html(), /data-source="followup"/);
+    assert.doesNotMatch(f.detail(), /PO-41/);
+    f.click({ calDate: '2026-12-14' });
+    assert.match(f.detail(), /คาดการณ์รับครั้งแรก \(P50\)/);
+    assert.match(f.detail(), /ประวัติ 19 บิล · ข้อมูลน้อย/);
+    assert.match(f.detail(), /เตรียมพื้นที่ .*13\/12\/2026/);
+    assert.match(f.detail(), /ติดตามหากเลย .*15\/12\/2026.*P75/);
+    f.click({ calFilter: '' });
+    assert.deepEqual(f.filters, [-1]);
+    f.render([bill(41, '14/12/2026', 'estimated_p50', {
+        ...estimate, followUpDate: '14/12/2026', followUpDaysUntil: -1, followUp: true,
+        vendorLeadSampleCount: 20, vendorLeadConfidence: 'high'
+    })]);
+    assert.match(f.detail(), /data-source="followup"/);
+    assert.match(f.detail(), /รอติดตาม/);
+    assert.match(f.detail(), /P50/);
+    assert.match(f.detail(), /ประวัติ 20 บิล/);
+    assert.doesNotMatch(f.detail(), /ข้อมูลน้อย|ติดตามหากเลย/);
+    assert.match(f.detail(), /14\/12\/2026.*P75/);
+    f.click({ calOpen: '41' });
+    assert.deepEqual(f.opened, [[41, true]]);
+});
+
+test('confirmed preparation, limited samples and legacy P75 cannot be mislabelled as a new estimate', () => {
+    const f = fixture([bill(1, '15/12/2026', 'confirmed', {
+        prepareDate: '14/12/2026', followUpDate: '18/12/2026', followUp: true
+    })]);
+    assert.match(f.detail(), /data-source="confirmed"/);
+    assert.match(f.detail(), /เตรียมพื้นที่ .*14\/12\/2026/);
+    assert.doesNotMatch(f.detail(), /ติดตาม|P50|P75/);
+    f.render([bill(2, '15/12/2026', 'estimated_p75', { vendorLeadSampleCount: 20 })]);
+    assert.match(f.detail(), /data-source="estimated_p75"/);
+    assert.doesNotMatch(f.detail(), /P50|ติดตามหากเลย|ข้อมูลน้อย/);
+    f.render([bill(3, '15/12/2026', 'estimated_p50', {
+        prepareDate: '<script>', followUpDate: '31/02/2026', vendorLeadSampleCount: 3
+    })]);
+    assert.match(f.detail(), /ประวัติ 3 บิล · ข้อมูลน้อย/);
+    assert.doesNotMatch(f.detail(), /เตรียมพื้นที่|ติดตามหากเลย|<script>|31\/02\/2026/);
 });
 
 test('navigation preserves selected day and focus across years, leap months, keyboard and Today', () => {
