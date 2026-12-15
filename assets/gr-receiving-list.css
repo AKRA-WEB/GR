@@ -1,0 +1,217 @@
+/* Receiving queue. Keep the warehouse row outside the search panel so that
+   it stays available as a drop target while scrolling through long lists. */
+#receiving-list-view {
+    --queue-blue: #1d4ed8;
+    --queue-line: #dce4ef;
+    --queue-muted: #52657e;
+    container: receiving / inline-size;
+}
+#receiving-list-view .gr-view-heading,
+.gr-list-title, .gr-list-actions, .gr-list-prep,
+#receiving-list-view #wh-chips, .gr-list-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+#receiving-list-view .gr-view-heading { margin: 0 0 16px; }
+#receiving-list-view .gr-view-title { margin: 0; letter-spacing: 0; color: #17263f !important; }
+#pending-count {
+    background: #e4edff;
+    color: #1e40af;
+    padding: 3px 11px;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 20px;
+}
+.gr-list-actions button, #gr-clear-list-filters:not([hidden]), #gr-followup-filter:not([hidden]),
+.gr-list-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.gr-list-actions button {
+    color: #30445f;
+    padding: 8px 16px;
+    background: white;
+    border: 1px solid #c9d6e7;
+    border-radius: 10px;
+    min-height: 44px;
+}
+.gr-list-actions button:hover { background: #f1f5ff; border-color: #93b4f8; }
+.gr-list-actions button:first-child { color: white; background: var(--queue-blue); border-color: var(--queue-blue); }
+.gr-list-actions button:first-child:hover { background: #1e40af; }
+#gr-clear-list-filters { color: var(--queue-blue); text-decoration: none; padding-inline: 4px; }
+#gr-clear-list-filters:hover { text-decoration: underline; }
+#receiving-list-view :is(.gr-view-heading, .gr-list-filters, .gr-list-label) svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+}
+.gr-list-filters, #receiving-list-view #wh-chips {
+    padding: 16px 18px;
+    background: white;
+    border: 1px solid var(--queue-line);
+    border-radius: 15px 15px 0 0;
+}
+.gr-list-filters { gap: 14px 12px; padding-bottom: 12px; }
+.gr-list-search { position: relative; flex: 1 1 270px; min-width: 0; }
+.gr-list-search svg { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); color: #627995; pointer-events: none; }
+#receiving-list-view .input-field {
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    background: #f8fafd !important;
+    border-color: #d2deeb !important;
+    font-size: 15px;
+}
+#receiving-list-view .input-field:focus { border-color: var(--queue-blue) !important; background: white !important; }
+#receiving-list-view #r-search-input { padding-left: 42px; }
+#r-search-input::placeholder { color: #60728a; }
+#receiving-list-view select.input-field { width: auto; flex: 0 1 240px; }
+/* Keep the native select as a fallback until the clickable warehouse counts exist. */
+#receiving-list-view:has(#wh-chips button) #r-warehouse-filter { display: none; }
+#gr-followup-filter[aria-pressed=false] { color: #a23908; background: #fff5e8; border-color: #ffc791; }
+#gr-followup-filter[aria-pressed=false]:hover { background: #ffedd5; }
+#gr-followup-filter[aria-pressed=true] svg { display: none; }
+.gr-list-prep { flex-basis: 100%; }
+.gr-list-prep:has([hidden]) { display: none; }
+.gr-list-label { flex: 0 0 116px; justify-content: flex-start; color: var(--queue-muted); }
+#receiving-list-view #gr-prep-filters:not([hidden]) { margin: 0; padding: 0; }
+#receiving-list-view #gr-prep-filters button { border-radius: 9px; min-height: 40px; font-size: 14px; }
+#gr-prep-filters button[aria-pressed=false] { border-color: var(--queue-line); }
+#gr-prep-filters button[aria-pressed=false]:hover { background: #f5f8ff; border-color: #95b2eb; }
+#gr-prep-filters button[data-gr-prep=""][aria-pressed=true] { background: var(--queue-blue); border-color: var(--queue-blue); }
+#gr-prep-filters button span { text-align: center; font-variant-numeric: tabular-nums; }
+#receiving-list-view #wh-chips {
+    margin: 0 0 16px;
+    padding-block: 12px;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+    border-top: 0;
+    border-radius: 0 0 15px 15px;
+    box-shadow: 0 2px 4px #15264e07;
+}
+#wh-chips .gr-list-label { margin-right: 2px; }
+#receiving-list-view #wh-chips button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 11px !important;
+    font-weight: 600;
+    font-size: 14px !important;
+    color: #394f69 !important;
+    background: #f2f6fa !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    transform: none;
+}
+#receiving-list-view #wh-chips button:hover { border-color: #a3c1fa !important; }
+#receiving-list-view #wh-chips button span {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.6;
+    padding: 0 5px;
+    color: #455670;
+    background: #e2e9f2;
+}
+#gr-main #receiving-list-view #wh-chips [aria-pressed=true] {
+    background: #eaf1ff !important;
+    border-color: #aac5fc !important;
+    color: #173eaa !important;
+    box-shadow: none;
+}
+#gr-main #receiving-list-view #wh-chips [aria-pressed=true]::before { margin: 0; }
+#wh-chips .gr-move-tip { width: auto; margin-left: auto; }
+#receiving-list-view :is(button, input, select):focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+
+/* An equal footer baseline makes preparation and opening a bill easy to scan. */
+#po-list-container { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px !important; }
+#po-list-container .gr-bill-card {
+    padding: 16px !important;
+    border-color: var(--queue-line) !important;
+    box-shadow: 0 2px 5px #16295306 !important;
+}
+#po-list-container .gr-bill-card:hover { border-color: #b1c9f4 !important; box-shadow: 0 4px 12px #1738750e !important; }
+#po-list-container .gr-bill-card__top { background: transparent; padding: 0; flex-wrap: nowrap; }
+#po-list-container .gr-bill-card__vendor { color: #17263f !important; font-size: 17px; line-height: 1.45; }
+#po-list-container .gr-bill-card__vendor svg { display: none; }
+#receiving-list-view #po-list-container .gr-bill-card__po { margin-left: 0; color: var(--queue-muted) !important; font-size: 13px !important; overflow-wrap: anywhere; }
+#receiving-list-view #po-list-container [draggable=true] .gr-bill-card__po { margin-left: 18px; }
+#po-list-container .gr-status-badge { flex: none; padding: 4px 9px; font-weight: 600; border: 0 !important; }
+#po-list-container .status-card--review .gr-status-badge { color: #854d0e !important; background: #fff3cf !important; }
+#po-list-container .status-card--draft .gr-status-badge { color: #204ab8 !important; background: #e8efff !important; }
+#po-list-container .gr-bill-card__meta { padding: 0; border: 0; min-height: 28px; }
+#po-list-container .gr-bill-card__location-label { letter-spacing: 0; font-weight: 500; font-size: 13px !important; }
+#po-list-container .gr-bill-card__location svg { display: none; }
+#po-list-container [data-gr-action=move] { font-weight: 500; background: none; border: 0; padding: 0 4px; }
+#po-list-container [data-gr-action=move]:hover { text-decoration: underline; }
+#po-list-container .gr-bill-card__items {
+    margin: 9px 0 10px !important;
+    border-top: 1px solid #e7edf4;
+    padding-top: 8px;
+    gap: 5px;
+}
+#po-list-container .gr-bill-card__item { border: 0; padding: 0; margin: 0; }
+#gr-main #po-list-container .gr-bill-card__item p {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) fit-content(38%);
+    gap: 4px;
+    font-size: 15px !important;
+    line-height: 1.55;
+}
+#po-list-container .gr-bill-card__item p span + span { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.gr-list-date { margin: auto 0 10px; }
+.gr-list-date > div { padding: 7px 10px; font-size: 13px; line-height: 1.5; }
+.gr-list-date .gr-plan-followup { border: 0; border-left: 3px solid #f77516; }
+.gr-list-date strong { font-size: 14px; }
+#po-list-container .gr-prep-row { margin: 0 0 9px; min-height: 48px; padding-block: 2px; border-radius: 9px; }
+#po-list-container .gr-prep-row:not([data-gr-state=prepared]) { background: #f3f7fc; border: 0; padding-inline: 10px; }
+#po-list-container .gr-prep-row input { width: 18px; height: 18px; }
+#po-list-container .gr-bill-card__footer { align-items: center; margin-top: 0 !important; padding-top: 9px !important; }
+#po-list-container .gr-bill-card__footer p { font-size: 13px; }
+#po-list-container .gr-bill-card__open { font-size: 14px; min-height: 36px; padding: 5px 12px !important; color: #1e49bc !important; background: #eaf1ff !important; border: 0 !important; gap: 5px; }
+#po-list-container .gr-bill-card__open:hover { background: #dae8ff !important; }
+
+@container receiving (max-width: 865px) {
+    #receiving-list-view #wh-chips .gr-list-label, .gr-list-prep .gr-list-label { flex-basis: 100%; }
+    .gr-list-search { flex-basis: 100%; }
+    #receiving-list-view select.input-field, #gr-followup-filter { flex: 1 1 200px; }
+}
+@container receiving (max-width: 660px) {
+    #receiving-list-view .gr-view-heading { margin-bottom: 12px; }
+    .gr-list-actions { width: 100%; gap: 8px; }
+    .gr-list-actions button { flex: 1; gap: 6px; padding-inline: 4px; }
+    .gr-list-filters, #receiving-list-view #wh-chips { padding: 12px; gap: 8px; }
+    #receiving-list-view #gr-prep-filters:not([hidden]), #receiving-list-view #wh-chips { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px !important; }
+    #receiving-list-view #gr-prep-filters:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #receiving-list-view #gr-prep-filters button { min-height: 44px; padding: 5px 8px; gap: 3px; }
+    #receiving-list-view #wh-chips button { grid-column: auto; min-height: 44px; padding-inline: 2px !important; gap: 3px; }
+    #gr-main #receiving-list-view #wh-chips button[aria-pressed=true]::before { content: none; }
+    #receiving-list-view #wh-chips button:not([data-gr-wh]) { font-size: 13px !important; }
+    #receiving-list-view .input-field { font-size: 16px; }
+    /* Use a single row of selects when drag and drop isn't available. */
+    #receiving-list-view #wh-chips:not(.gr-move-targets) { display: none; }
+    #receiving-list-view:has(#wh-chips:not(.gr-move-targets)) .gr-list-filters { border-radius: 14px; margin-bottom: 12px; }
+    #receiving-list-view:has(#wh-chips:not(.gr-move-targets)) #r-warehouse-filter { display: block; flex: 2 1 0; }
+    #receiving-list-view:has(#wh-chips:not(.gr-move-targets)) #r-status-filter { flex: 3 1 0; }
+    #receiving-list-view select.input-field { padding-inline: 6px; }
+    #gr-followup-filter { flex-basis: 100%; }
+    #po-list-container .gr-bill-card { padding: 12px !important; }
+    #po-list-container .gr-bill-card__open { min-height: 44px; }
+}
+@container receiving (max-width: 355px) {
+    #receiving-list-view select.input-field { font-size: 14px; padding-inline: 3px; }
+    .gr-list-actions button { font-size: 13px; }
+    #receiving-list-view #wh-chips button { font-size: 13px !important; }
+    #receiving-list-view #wh-chips button:not([data-gr-wh]) { font-size: 12px !important; }
+    #po-list-container .gr-prep-row:not([data-gr-state=prepared]) { padding-inline: 6px; }
+    #po-list-container .gr-prep-row, #po-list-container .gr-prep-row button { font-size: 13px; }
+}
