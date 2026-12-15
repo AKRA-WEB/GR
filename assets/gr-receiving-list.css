@@ -4,6 +4,9 @@
     --queue-blue: #1d4ed8;
     --queue-line: #dce4ef;
     --queue-muted: #52657e;
+    --followup-ink: #9c3844;
+    --followup-bg: #ffe4e6;
+    --followup-edge: #f2a0a7;
     container: receiving / inline-size;
 }
 #receiving-list-view .gr-view-heading,
@@ -76,8 +79,9 @@
 #receiving-list-view select.input-field { width: auto; flex: 0 1 240px; }
 /* Keep the native select as a fallback until the clickable warehouse counts exist. */
 #receiving-list-view:has(#wh-chips button) #r-warehouse-filter { display: none; }
-#gr-followup-filter[aria-pressed=false] { color: #a23908; background: #fff5e8; border-color: #ffc791; }
-#gr-followup-filter[aria-pressed=false]:hover { background: #ffedd5; }
+#gr-followup-filter[aria-pressed=false] { color: var(--followup-ink); background: #fff3f4; border-color: var(--followup-edge); }
+#gr-followup-filter[aria-pressed=false]:hover { background: var(--followup-bg); }
+#gr-followup-filter[aria-pressed=true] { background: var(--followup-ink); border-color: var(--followup-ink); color: white; }
 #gr-followup-filter[aria-pressed=true] svg { display: none; }
 .gr-list-prep { flex-basis: 100%; }
 .gr-list-prep:has([hidden]) { display: none; }
@@ -136,20 +140,41 @@
 #po-list-container { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px !important; }
 /* Use the rendered bill status. Only a waiting bill can take the forecast
    warning color, so review and abnormal delays keep their own priority. */
-#po-list-container .status-card--pending { --status-accent: #215bb5; }
-#po-list-container .status-card--pending:has(.gr-plan-followup) { --status-accent: #bd4800; --card-tint: #f4770a; }
-#po-list-container .status-card--draft { --status-accent: #006e78; }
-#po-list-container .status-card--review { --status-accent: #733ab6; }
-#po-list-container .status-card--overdue { --status-accent: #bc2344; }
-#po-list-container .status-card--completed { --status-accent: #137341; }
-#po-list-container .gr-bill-card.cursor-wait { --status-accent: #52657e; }
+#po-list-container .status-card--pending {
+    --status-accent: #c4cfdd; --status-ink: #41536b;
+    --card-fill: white; --card-heading: white; --badge-fill: #eef2f7;
+}
+#po-list-container .status-card--pending:has(.gr-plan-followup) {
+    --status-accent: var(--followup-edge); --status-ink: var(--followup-ink);
+    --card-fill: #fff5f6; --card-heading: var(--followup-bg); --badge-fill: #ffced2;
+}
+#po-list-container .status-card--review {
+    --status-accent: #f5ac5b; --status-ink: #884006;
+    --card-fill: #fff7ed; --card-heading: #ffead1; --badge-fill: #ffd59f;
+}
+#po-list-container .status-card--draft {
+    --status-accent: #7cbdeb; --status-ink: #125788;
+    --card-fill: #f0f8ff; --card-heading: #deefff; --badge-fill: #c1e4ff;
+}
+#po-list-container .status-card--overdue {
+    --status-accent: #dc4343; --status-ink: white;
+    --card-fill: #ffe9e7; --card-heading: #ffceca; --badge-fill: #bb2929;
+}
+#po-list-container .status-card--completed {
+    --status-accent: #71c99a; --status-ink: #11643c;
+    --card-fill: #effbf4; --card-heading: #daf5e5; --badge-fill: #bceecf;
+}
+#po-list-container .gr-bill-card.cursor-wait {
+    --status-accent: #b0bfce; --status-ink: #41536b;
+    --card-fill: #f8fafc; --card-heading: #eef2f7; --badge-fill: #dce4ef;
+}
 #po-list-container .gr-bill-card {
     --card-padding: 16px;
-    --card-line: color-mix(in srgb, var(--card-tint, var(--status-accent)) 22%, white);
+    --card-line: color-mix(in srgb, var(--status-accent) 38%, white);
     padding: var(--card-padding) !important;
-    background: color-mix(in srgb, var(--card-tint, var(--status-accent)) 5%, white) !important;
-    border-color: color-mix(in srgb, var(--status-accent) 34%, white) !important;
-    border-top: 5px solid var(--status-accent) !important;
+    background: var(--card-fill) !important;
+    border-color: color-mix(in srgb, var(--status-accent) 60%, white) !important;
+    border-top: 4px solid var(--status-accent) !important;
     box-shadow: 0 2px 5px #16295306 !important;
 }
 #po-list-container .gr-bill-card:hover { border-color: var(--status-accent) !important; box-shadow: 0 4px 12px #1738750e !important; }
@@ -159,7 +184,7 @@
 }
 #po-list-container .gr-bill-card__top {
     padding: 12px var(--card-padding) 10px;
-    background: color-mix(in srgb, var(--card-tint, var(--status-accent)) 12%, white);
+    background: var(--card-heading);
     border-radius: 10px 10px 0 0;
     border-bottom: 1px solid var(--card-line);
     flex-wrap: nowrap;
@@ -175,8 +200,8 @@
     font-size: 13px !important;
     font-weight: 600;
     line-height: 1.4;
-    color: white !important;
-    background: var(--status-accent) !important;
+    color: var(--status-ink) !important;
+    background: var(--badge-fill) !important;
     border: 0 !important;
     box-shadow: none !important;
 }
@@ -204,7 +229,12 @@
 #po-list-container .gr-bill-card__item p span + span { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .gr-list-date { margin: auto 0 10px; }
 .gr-list-date > div { padding: 7px 10px; font-size: 13px; line-height: 1.5; }
-.gr-list-date .gr-plan-followup { border: 0; border-left: 3px solid #f77516; }
+.gr-list-date .gr-plan-followup {
+    color: var(--followup-ink);
+    background: var(--followup-bg);
+    border: 0;
+    border-left: 3px solid var(--followup-edge);
+}
 .gr-list-date strong { font-size: 14px; }
 #po-list-container .gr-prep-row { margin: 0 0 9px; min-height: 48px; padding-block: 2px; border-radius: 9px; }
 #po-list-container .gr-prep-row:not([data-gr-state=prepared]) { background: white; border: 1px solid var(--card-line); padding-inline: 10px; }
