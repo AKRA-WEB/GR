@@ -1221,7 +1221,7 @@
   </div>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261215.07';
+    const CURRENT_VERSION = '20261215.08';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -2436,14 +2436,19 @@
         if (status === 'GR Completed') return 'รับแล้ว';
         return status || 'ไม่ระบุสถานะ';
     }
-    function preparationDay(value) {
-        // Subtract a calendar day in UTC so the device time zone cannot shift the date.
+    function planCalendarDate(value) {
         const parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
         const iso = parts ? parts[3] + '-' + parts[2] + '-' + parts[1] : value;
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
         const date = new Date(iso + 'T00:00:00Z');
-        if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== iso) return '';
-        date.setUTCDate(date.getUTCDate() - 1);
+        return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === iso ? date : null;
+    }
+    function preparationDay(value, poDate) {
+        const date = planCalendarDate(value);
+        const order = planCalendarDate(poDate);
+        // Conflicting dates should not produce instructions before the order or after arrival.
+        if (!date || (poDate && (!order || date < order))) return '';
+        if (!order || date > order) date.setUTCDate(date.getUTCDate() - 1);
         return date.toISOString().slice(0,10).split('-').reverse().join('/');
     }
     function summarizeReceivingBillPlan(groups) {
@@ -2461,7 +2466,7 @@
         const median = planSource === 'estimated_p50';
         return {
             expectedDate, plannedDate, planSource, daysUntil: offset(first),
-            prepareDate: preparationDay(plannedDate),
+            prepareDate: preparationDay(plannedDate, first?.poDate || groups[0]?.poDate),
             followUpDate: median ? first.followUpDate : '',
             followUpDaysUntil: median ? first.followUpDaysUntil : null,
             vendorP50LeadDays: history?.vendorP50LeadDays ?? '',
@@ -2775,7 +2780,7 @@
                 dates.get(item.expectedDate).push(item);
             }
             return Array.from(dates, ([plannedDate, items]) => ({
-                ...group, plannedDate, prepareDate: preparationDay(plannedDate), items, daysUntil: items[0].daysUntil
+                ...group, plannedDate, prepareDate: preparationDay(plannedDate, items[0].poDate || group.poDate), items, daysUntil: items[0].daysUntil
             }));
         });
     }
@@ -2913,11 +2918,12 @@
                <p class="text-sm">${median ? 'ค่ากลาง (P50)' : 'ระยะเวลาที่ใช้คาดการณ์ (P75)'} ${esc(lead)} วันนับจากวันสั่งซื้อ${median ? ' · เกณฑ์ติดตาม (P75) ' + esc(group.vendorP75LeadDays) + ' วัน' : ''}</p>` : '';
         const moreDates = !estimated ? deliveryCalendarEntries([group]).filter(row => row.plannedDate !== group.plannedDate)
             .sort((a, b) => a.daysUntil - b.daysUntil) : [];
-        return `<div class="mt-1">${deliveryPlanBadge(group)}</div>${basis}
+        return `<div class="mt-1">${deliveryPlanBadge(group, { detailed: true })}</div>${basis}
+            ${estimated && lead === 0 ? '<p class="text-sm">0 วัน หมายถึงวันที่รับตรงกับวันที่ใน PO จึงควรเตรียมพื้นที่ในวันสั่งซื้อ</p>' : ''}
             ${estimated ? '<p class="mt-1 text-sm font-medium">ใช้เตรียมพื้นที่เบื้องต้น รอผู้ขายยืนยันวันส่ง</p>' : ''}
             ${moreDates.length ? `<p class="mt-1 text-sm">กำหนดรับเพิ่มเติม ${moreDates.map(g => esc(displayGRDate(g.plannedDate))).join(' · ')}</p>` : ''}`;
     }
-    function deliveryPlanBadge(group) {
+    function deliveryPlanBadge(group, { detailed = false } = {}) {
         if (!grDeliveryPlanningLoaded && grDeliveryPlanningError) return '<span class="text-sm text-gray-600">ยังโหลดแผนรับสินค้าไม่สำเร็จ</span>';
         if (isGRDeliveryPlanUnknown(group)) return '<span class="text-sm text-gray-600">ยังไม่ทราบแผนรับสินค้า</span>';
         if (!group.plannedDate) {
@@ -2937,9 +2943,22 @@
         }
         const tracking = needsDeliveryFollowUp(group);
         const median = group.planSource === 'estimated_p50';
+        if (!detailed) {
+            const year = new Date(Date.now() + 7 * 3600000).getUTCFullYear() + 543;
+            const shortDate = value => {
+                const label = displayGRDate(value);
+                return esc(label.endsWith(' ' + year) ? label.slice(0, -5) : label);
+            };
+            const sameDay = group.daysUntil === 0 && displayGRDate(group.prepareDate) === displayGRDate(group.plannedDate);
+            const hint = sameDay ? 'เตรียมวันนี้' : 'เตรียมพื้นที่ ' + shortDate(group.prepareDate);
+            return `<div class="gr-card-plan ${tracking ? 'gr-plan-followup' : 'gr-plan-estimated'}">
+                ${tracking ? '<strong>เลยวันคาดการณ์ · รอติดตาม</strong>' : ''}
+                <span class="flex flex-wrap items-baseline gap-1"><strong class="whitespace-nowrap">คาดรับ ${shortDate(group.plannedDate)}${median ? '' : ' (P75)'}</strong>${prep ? ` <span class="whitespace-nowrap">· ${hint}</span>` : ''}</span>
+            </div>`;
+        }
         const deadline = median && group.followUpDate ? esc(displayGRDate(group.followUpDate)) : '';
         const basis = group.vendorLeadSampleCount
-            ? `<small>ประวัติ ${esc(group.vendorLeadSampleCount)} บิล · ${group.vendorLeadSampleCount < 20 ? 'ประวัติยังน้อย' : 'ข้อมูลเพียงพอ'}</small>` : '';
+            ? `<small>ประวัติ ${esc(group.vendorLeadSampleCount)} บิล${group.vendorLeadSampleCount < 20 ? ' · ประวัติยังน้อย' : ''}</small>` : '';
         return `<div class="gr-card-plan ${tracking ? 'gr-plan-followup' : 'gr-plan-estimated'}">
             ${tracking ? '<strong>เลยวันคาดการณ์ · รอติดตาม</strong>' : ''}
             <strong>คาดการณ์รับครั้งแรก ${arrival}${median ? '' : ' (P75)'}</strong>

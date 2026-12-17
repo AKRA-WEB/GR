@@ -216,7 +216,9 @@ test('P50 is the scheduled arrival, P75 is the last day before a follow-up, even
    assert.equal(c.needsDeliveryFollowUp(group),remaining<0);
    assert.equal(!!c.deliveryCalendarEntries([group])[0].followUp,remaining<0);
    const card=c.deliveryPlanBadge(group),detail=c.deliveryPlanDetail(group);
-   assert.match(card,/31\/12\/2026/);assert.match(card,/8 บิล/);assert.match(card,/ประวัติยังน้อย/);
+   assert.match(card,/คาดรับ 01\/01\/2027/);assert.match(card,/เตรียมพื้นที่ 31\/12\/2026/);
+   assert.doesNotMatch(card,/ประวัติ|03\/01\/2027|ติดตามหากเลย|เลยเกณฑ์ติดตาม/);
+   assert.match(detail,/8 บิล/);assert.match(detail,/ประวัติยังน้อย/);
    assert.match(detail,/P50/);assert.match(detail,/P75/);assert.match(detail,/03\/01\/2027/);
    assert.equal(card.includes('รอติดตาม'),remaining<0);
    c.setDeliveryPlanFilter('followup');assert.equal(c.getFilteredReceivingGroups().length,remaining<0?1:0);
@@ -224,6 +226,35 @@ test('P50 is the scheduled arrival, P75 is the last day before a follow-up, even
  }
  item.spacePreparation={sourceRevision:'new'}; c.restoreGRDeliveryPlanning();
  for(const key of ['plannedDate','vendorP50LeadDays','followUpDate','followUpDaysUntil'])assert.equal(item[key],undefined);
+});
+
+test('same-day receipt never asks for preparation before the PO, including detail and calendar',()=>{
+ const f=rig(), {c}=f, item=c.appData.pendingPOs[0];
+ Object.assign(item,{poDate:'15/12/2026',plannedDate:'15/12/2026',planSource:'estimated_p50',daysUntil:0,
+   vendorLeadSampleCount:45,vendorP50LeadDays:0,vendorP75LeadDays:7,followUpDate:'22/12/2026',followUpDaysUntil:7});
+ c.grDeliveryPlanningLoaded=true;c.groupPendingPOs();c.renderPOListForReceiving();
+ const [group]=c.getActiveReceivingBillGroups(), card=f.node('po-list-container').innerHTML;
+ assert.equal(group.prepareDate,'15/12/2026');
+ assert.equal(c.deliveryCalendarEntries([group])[0].prepareDate,'15/12/2026');
+ assert.match(card,/คาดรับ 15\/12\/2026/);assert.match(card,/เตรียมวันนี้/);
+ assert.doesNotMatch(card,/14\/12\/2026|22\/12\/2026|45 บิล|ข้อมูลเพียงพอ/);
+ const detail=c.deliveryPlanDetail(group);
+ assert.match(detail,/เตรียมพื้นที่ 15\/12\/2026/);assert.match(detail,/45 บิล/);
+ assert.match(detail,/วันที่รับตรงกับวันที่ใน PO/);assert.match(detail,/22\/12\/2026/);
+ assert.doesNotMatch(detail,/14\/12\/2026|ข้อมูลเพียงพอ/);
+});
+
+test('confirmed split dates respect the order day without changing the supplier dates',()=>{
+ const {c}=rig(),item=c.appData.pendingPOs[0];
+ Object.assign(item,{poDate:'2026-12-15',expectedDate:'15/12/2026',plannedDate:'15/12/2026',planSource:'confirmed',daysUntil:0});
+ c.appData.pendingPOs.push({...item,uid:'second',expectedDate:'18/12/2026',plannedDate:'18/12/2026',daysUntil:3});
+ c.groupPendingPOs();const [group]=c.getActiveReceivingBillGroups();
+ assert.equal(group.prepareDate,'15/12/2026');
+ assert.deepEqual(Array.from(c.deliveryCalendarEntries([group]),g=>[g.plannedDate,g.prepareDate]),
+    [['15/12/2026','15/12/2026'],['18/12/2026','17/12/2026']]);
+ assert.equal(c.preparationDay('2026-12-16','15/12/2026'),'15/12/2026');
+ assert.equal(c.preparationDay('14/12/2026','15/12/2026'),'');
+ assert.equal(c.preparationDay('31/02/2026','15/02/2026'),'');
 });
 
 test('confirmed item wins even with a stale estimate on the same bill, preparation rolls over correctly',()=>{
