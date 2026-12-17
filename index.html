@@ -2,8 +2,8 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <script src="js/akra-shell-bridge.js?v=20261013.02"></script>
-    <script src="js/session-expiry.js?v=20261029.01"></script>
+    <script src="js/akra-shell-bridge.js?v=20261217.01"></script>
+    <script src="js/session-expiry.js?v=20261217.01"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="preconnect" href="https://hgxrrskztbpejirrdpbq.supabase.co" crossorigin>
@@ -11,13 +11,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <title>BUYMORETH | รับสินค้า</title>
 
-  <link rel="stylesheet" href="assets/bm-tokens.css?v=20261013.02">
-  <link rel="stylesheet" href="tailwind.css?v=20261013.02">
-  <script src="js/supabase-gr-client.js?v=20261215.01" defer></script>
-  <script src="js/gr-expiry.js?v=20261215.08" defer></script>
-  <script src="js/gr-receiving-ux.js?v=20261215.01" defer></script>
-  <link rel="stylesheet" href="assets/gr-receiving-ux.css?v=20261024.05">
-  <script src="js/bm-date-display.js?v=20261013.02" defer></script>
+  <link rel="stylesheet" href="assets/bm-tokens.css?v=20261217.01">
+  <link rel="stylesheet" href="tailwind.css?v=20261217.01">
+  <script src="js/supabase-gr-client.js?v=20261217.01" defer></script>
+  <script src="js/gr-expiry.js?v=20261217.01" defer></script>
+  <script src="js/gr-receiving-ux.js?v=20261217.01" defer></script>
+  <link rel="stylesheet" href="assets/gr-receiving-ux.css?v=20261217.01">
+  <script src="js/bm-date-display.js?v=20261217.01" defer></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -637,7 +637,7 @@
     #form-receiving .text-brand-orange { color: #9a3412; }
     #form-receiving > .sticky #btn-review { background: var(--bm-primary) !important; color: var(--bm-on-primary) !important; }
     #form-receiving > .sticky #btn-review:hover { background: var(--bm-primary-hover) !important; }
-    #form-receiving button { min-width: 28px; min-height: 28px; }
+    #form-receiving button { min-width: 44px; min-height: 44px; }
     .gr-receiving-actions { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
     #receiving-detail-view { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
     #form-receiving :is(input, textarea) { scroll-margin-bottom: 104px; }
@@ -647,12 +647,12 @@
     .gr-load-error button { min-height: 36px; margin-top: 12px; padding: 8px 14px; border-radius: 8px; }
     .gr-load-error button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 3px; }
   </style>
-  <link rel="stylesheet" href="assets/gr-dashboard-v2.css?v=20261019.02">
-  <link rel="stylesheet" href="assets/gr-vendor-calendar.css?v=20261106.03">
-  <script src="js/gr-vendor-calendar.js?v=20261106.03" defer></script>
-  <script src="js/gr-dashboard-v2.js?v=20261209.01" defer></script>
-  <script src="js/gr-workflow-ui.js?v=20261024.05" defer></script>
-  <link rel="stylesheet" href="assets/gr-workflow-ui.css?v=20261024.05">
+  <link rel="stylesheet" href="assets/gr-dashboard-v2.css?v=20261217.01">
+  <link rel="stylesheet" href="assets/gr-vendor-calendar.css?v=20261217.01">
+  <script src="js/gr-vendor-calendar.js?v=20261217.01" defer></script>
+  <script src="js/gr-dashboard-v2.js?v=20261217.01" defer></script>
+  <script src="js/gr-workflow-ui.js?v=20261217.01" defer></script>
+  <link rel="stylesheet" href="assets/gr-workflow-ui.css?v=20261217.01">
   <link rel="stylesheet" href="assets/gr-space-preparation.css?v=20261215.01">
   <script src="js/gr-space-preparation.js?v=20261215.01" defer></script>
   <link rel="stylesheet" href="assets/gr-delivery-calendar.css?v=20261215.07">
@@ -1135,9 +1135,17 @@
       <p class="text-brand-orange font-medium" id="data-loader-text">กำลังประมวลผล...</p>
       <button type="button" id="data-loader-retry" onclick="openReceiving(true)" class="hidden mt-5 px-5 py-2.5 rounded-lg bg-brand-orange text-white font-medium shadow-md hover:bg-[#CC4904]">ลองอีกครั้ง</button>
   </div>
+  <dialog id="gr-confirm-dialog" aria-labelledby="gr-confirm-title" class="rounded-2xl p-6 max-w-sm w-[calc(100%-24px)] border border-slate-200 shadow-xl bg-white">
+    <h3 id="gr-confirm-title" class="text-base font-bold text-slate-900 mb-2">ยืนยันการทำรายการ</h3>
+    <p id="gr-confirm-message" class="text-sm text-slate-600 mb-5"></p>
+    <div class="flex justify-end gap-2">
+      <button type="button" id="gr-confirm-cancel" class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold min-h-[44px]">ยกเลิก</button>
+      <button type="button" id="gr-confirm-ok" class="px-4 py-2.5 rounded-lg bg-brand-blue text-white text-sm font-semibold min-h-[44px]">ยืนยัน</button>
+    </div>
+  </dialog>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261215.08';
+    const CURRENT_VERSION = '20261217.01';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -1932,6 +1940,38 @@
     const GR_CACHE_MAX_TOTAL_BYTES = 3 * 1024 * 1024;
     const GR_CACHE_MAX_ENTRIES = 6;
     const GR_DISPOSABLE_CACHE_NAMES = ['CACHE_GR_ACTIVE_DATA_V4', 'CACHE_GR_ACTIVE_DATA_V3', 'CACHE_GR_ACTIVE_DATA_V2', 'CACHE_GR_PRODUCTS_V1', 'CACHE_GR_FULL_DATA_V3', 'CACHE_GR_FULL_DATA_V2'];
+    const SHARED_PRODUCTS_CACHE_KEY = 'CACHE_AKRA_SHARED_PRODUCTS_V1';
+    function sharedProductCacheKey() {
+        const id = String(window.appSession?.identityId || '').trim().toLowerCase();
+        return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)
+            ? `${SHARED_PRODUCTS_CACHE_KEY}::identity:${id}` : '';
+    }
+    function readSharedProductCatalog(ttlMs) {
+        try {
+            if (typeof localStorage === 'undefined') return null;
+            const key = sharedProductCacheKey();
+            if (!key) return null;
+            const raw = localStorage.getItem(key);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            const id = String(window.appSession?.identityId || '').trim().toLowerCase();
+            if (!parsed || parsed.v !== 1 || parsed.identityId !== id || !Array.isArray(parsed.products)) return null;
+            if (Date.now() - (parsed._ts || 0) > ttlMs) { localStorage.removeItem(key); return null; }
+            return parsed.products;
+        } catch (_) { return null; }
+    }
+    function writeSharedProductCatalog(products) {
+        try {
+            if (typeof localStorage === 'undefined' || !Array.isArray(products)) return false;
+            const key = sharedProductCacheKey();
+            if (!key) return false;
+            const id = String(window.appSession?.identityId || '').trim().toLowerCase();
+            const raw = JSON.stringify({ v: 1, identityId: id, _ts: Date.now(), products });
+            if (raw.length > 1500000) return false;
+            localStorage.setItem(key, raw);
+            return true;
+        } catch (_) { return false; }
+    }
     var grProductsLoaded = false;
     var grProductsLoadedFromFreshFetch = false;
     var grProductsRequestedScope = null;
@@ -2145,8 +2185,10 @@
         if (grProductsLoaded && grProductsLoadedFromFreshFetch) return;
         if (!grProductsLoaded) {
             const cached = getCache('CACHE_GR_PRODUCTS_V1', GR_PRODUCTS_CACHE_TTL);
-            if (cached && scope === grSessionCacheScope()) {
-                appData.products = cached.products || [];
+            const sharedProducts = !cached ? readSharedProductCatalog(GR_PRODUCTS_CACHE_TTL) : null;
+            const cachedProducts = cached?.products || sharedProducts;
+            if (Array.isArray(cachedProducts) && scope === grSessionCacheScope()) {
+                appData.products = cachedProducts;
                 grProductsLoaded = true;
                 grProductSearchIndex = null;
                 productHistoryOptionsSource = null;
@@ -2162,6 +2204,7 @@
                 if (generation !== grProductsLoadGeneration || scope !== grSessionCacheScope()) return;
                 if (response.success && Array.isArray(response.products)) {
                     setCache('CACHE_GR_PRODUCTS_V1', response);
+                    writeSharedProductCatalog(response.products);
                     appData.products = response.products;
                     grProductsLoaded = true;
                     grProductsLoadedFromFreshFetch = true;
@@ -4571,8 +4614,8 @@
         btnRecall.classList.add('hidden');
         btnReset.classList.add('hidden');
 
-        btnRecall.onclick = () => handleRecallOrReset('recall');
-        btnReset.onclick = () => handleRecallOrReset('reset');
+        btnRecall.onclick = () => requestRecallOrReset('recall');
+        btnReset.onclick = () => requestRecallOrReset('reset');
         
         const canReceive = canReceiveGR();
         const isAdmin = canApproveGR();
@@ -4667,13 +4710,33 @@
         });
     }
 
-    async function handleRecallOrReset(actionType) {
+    function requestRecallOrReset(actionType) {
+        if (receivingMutationInFlight) return;
+        if (!canApproveGR()) return showNotification("ไม่มีสิทธิ์ดำเนินการนี้", "error");
+        const actionLabel = actionType === 'reset' ? 'รีเซ็ตสถานะเป็นรอรับเข้า (ล้างข้อมูลรับสินค้าทั้งหมด)' : 'ดึงบิลกลับมาแก้ไข (ย้อนสถานะกลับเป็นฉบับร่าง)';
+        const confirmMsg = `คุณแน่ใจหรือไม่ว่าต้องการ ${actionLabel} สำหรับบิลนี้?`;
+        const dialog = document.getElementById('gr-confirm-dialog');
+        if (dialog && typeof dialog.showModal === 'function') {
+            const msgEl = document.getElementById('gr-confirm-message');
+            const okBtn = document.getElementById('gr-confirm-ok');
+            const cancelBtn = document.getElementById('gr-confirm-cancel');
+            if (msgEl) msgEl.textContent = confirmMsg;
+            okBtn.onclick = () => { dialog.close('confirm'); handleRecallOrReset(actionType, { skipConfirm: true }); };
+            cancelBtn.onclick = () => dialog.close('cancel');
+            dialog.showModal();
+            cancelBtn?.focus();
+            return;
+        }
+        return handleRecallOrReset(actionType);
+    }
+
+    async function handleRecallOrReset(actionType, options = {}) {
         if (receivingMutationInFlight) return;
         if (!canApproveGR()) return showNotification("ไม่มีสิทธิ์ดำเนินการนี้", "error");
         const actionLabel = actionType === 'reset' ? 'รีเซ็ตสถานะเป็นรอรับเข้า (ล้างข้อมูลรับสินค้าทั้งหมด)' : 'ดึงบิลกลับมาแก้ไข (ย้อนสถานะกลับเป็นฉบับร่าง)';
         const confirmMsg = `คุณแน่ใจหรือไม่ว่าต้องการ ${actionLabel} สำหรับบิลนี้?`;
         
-        if (!confirm(confirmMsg)) return;
+        if (!options?.skipConfirm && !confirm(confirmMsg)) return;
 
         const index = document.getElementById('r-group-index').value;
         const group = currentActiveGroup || groupedPOs[index];
@@ -4769,7 +4832,22 @@
     function removeExtraItem(button) {
         const row = button.closest('.extra-item-row');
         const hasValues = Array.from(row.querySelectorAll('input')).some(input => input.type !== 'checkbox' && input.value.trim());
-        if (hasValues && !window.confirm('ลบรายการนอกบิลนี้ออกจากฟอร์ม? รายการที่บันทึกไว้จะยังไม่เปลี่ยนจนกว่าจะบันทึกบิล')) return;
+        if (hasValues && button.dataset.confirmRemove !== '1') {
+            button.dataset.confirmRemove = '1';
+            button.dataset.prevHtml = button.innerHTML;
+            button.setAttribute('aria-label', 'กดอีกครั้งเพื่อยืนยันลบรายการนอกบิล');
+            button.innerHTML = '<span class="text-xs font-bold px-1.5">ยืนยันลบ</span>';
+            showNotification('กดปุ่ม "ยืนยันลบ" อีกครั้งเพื่อลบรายการนอกบิลนี้ออกจากฟอร์ม', 'warning');
+            clearTimeout(button._confirmTimer);
+            button._confirmTimer = setTimeout(() => {
+                if (!button.isConnected) return;
+                delete button.dataset.confirmRemove;
+                button.setAttribute('aria-label', 'ลบรายการนอกบิล');
+                if (button.dataset.prevHtml) button.innerHTML = button.dataset.prevHtml;
+            }, 4000);
+            return;
+        }
+        clearTimeout(button._confirmTimer);
         row.remove();
         const form = document.getElementById('form-receiving');
         window.GrReceivingUX?.enhance(form);

@@ -412,6 +412,11 @@
         const style = doc.createElement('style');
         style.id = 'akra-shell-embedded-navigation-style';
         style.textContent = `
+            .pr-topbar, .gr-sidebar { display: none !important; }
+            .gr-topbar #logout-btn, .gr-topbar #display-username, #app-content > nav #logout-btn, #app-content > nav .po-user, #app-content > nav .pr-operator { display: none !important; }
+            @media (max-width: 767px) {
+                .gr-topbar, .gr-main { margin-left: 0 !important; width: 100% !important; }
+            }
             @media (min-width: 768px) {
                 .gr-sidebar, #main-sidebar, #trd-module-nav, #desktop-primary-nav, .sidebar, .po-workflow-nav { display: none !important; }
                 #app-content { margin-left: 0 !important; padding-left: 0 !important; width: 100% !important; }
