@@ -11,7 +11,7 @@ assert.ok(script, 'GR main inline script must be present');
 assert.match(html, /\.chart-day-bar\s*\{[\s\S]*?flex:\s*0\s+0\s+56px/, 'single-day chart needs a fixed bar width');
 assert.match(html, /id="dashboard-bills-load-more"/, 'dashboard bills need a load-more control');
 assert.match(html, /id="vendor-leadtime-view"[^>]*dashboard-preview-surface/, 'dashboard must expose the preview-aligned surface');
-assert.match(html, /family=Prompt/, 'dashboard preview typography must load Prompt');
+assert.match(html, /family=Noto\+Sans\+Thai/, 'dashboard preview typography must load Noto Sans Thai');
 assert.match(html, /dashboard-preview-tabs/, 'dashboard tabs need the preview-aligned navigation treatment');
 assert.match(html, /dashboard-preview-kpis/, 'dashboard KPI grid needs the preview-aligned spacing treatment');
 assert.match(script, /function\s+loadGrDashboardMore\s*\(/, 'dashboard must expose paged historical loading');
