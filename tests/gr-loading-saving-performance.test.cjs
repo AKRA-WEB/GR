@@ -130,7 +130,8 @@ function autocompleteContext() {
     getGRProductSearchIndex() { return context.appData.products.map(product => ({ product, name: product.name.toLowerCase(), sku: product.sku.toLowerCase() })); },
     esc(value) { return String(value); },
     document: { createElement() { const listeners = {}; const attrs = new Map(); return { className: '', id: '', innerHTML: '', listeners, addEventListener(type, handler) { listeners[type] = handler; }, setAttribute(name, value) { attrs.set(name, value); }, getAttribute(name) { return attrs.get(name) || null; }, classList: { toggle() {} }, scrollIntoView() {} }; } },
-    setTimeout(callback) { return 1; }
+    setTimeout(callback, delay) { if (delay !== 200 && typeof callback === 'function') callback(); return 1; },
+    clearTimeout() {}
   });
   vm.runInContext(autocompleteSource, context, { filename: 'GR extra-item autocomplete' });
   return { context, input, events, suggestionBox, productInputs };

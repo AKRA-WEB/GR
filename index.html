@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="assets/bm-tokens.css?v=20261013.02">
   <link rel="stylesheet" href="tailwind.css?v=20261013.02">
   <script src="js/supabase-gr-client.js?v=20261215.01" defer></script>
-  <script src="js/gr-expiry.js" defer></script>
+  <script src="js/gr-expiry.js?v=20261215.08" defer></script>
   <script src="js/gr-receiving-ux.js?v=20261215.01" defer></script>
   <link rel="stylesheet" href="assets/gr-receiving-ux.css?v=20261024.05">
   <script src="js/bm-date-display.js?v=20261013.02" defer></script>
@@ -2281,6 +2281,7 @@
             'followUpDate','followUpDaysUntil']) delete item[field];
     }
     function mergeDeliveryPlanningIntoPendingPOs(planByUid) {
+        grDeliveryPlanDataVersion++;
         (appData.pendingPOs || []).forEach(item => {
             const plan = (planByUid && planByUid[item.uid]) || null;
             // A warm plan may predate an order edit or a first receipt.
@@ -2326,6 +2327,7 @@
         grDeliveryPlanningLoaded = true;
     }
     function renderGRDeliveryPlanningState() {
+        grDeliveryPlanDataVersion++;
         const listView = document.getElementById('receiving-list-view');
         if (listView && !listView.classList.contains('hidden')) {
             renderPOListForReceiving();
@@ -2818,15 +2820,7 @@
         isDeliveryPlanVisible = !isDeliveryPlanVisible;
         renderDeliveryPlanSummary();
     }
-    function renderDeliveryPlanSummary() {
-        const container = document.getElementById('delivery-plan-summary');
-        if (!container) return;
-        const groups = getActiveReceivingBillGroups();
-        const confirmed = groups.filter(g => g.planSource === 'confirmed').length;
-        const partial = groups.filter(g => g.planSource === 'partial').length;
-        const estimated = groups.filter(g => isDeliveryEstimate(g.planSource)).length;
-        const dated = confirmed + partial + estimated;
-        const overdue = groups.filter(isConfirmedDeliveryOverdue).length;
+    function updateDeliveryPlanFollowupButton(groups = getActiveReceivingBillGroups()) {
         const followUp = groups.filter(needsDeliveryFollowUp).length;
         const tracking = deliveryPlanFilter === 'followup';
         const followUpText = `เลยวันคาดการณ์ · รอติดตาม ${followUp} บิล`;
@@ -2836,6 +2830,20 @@
             listButton.ariaPressed = String(tracking);
             document.getElementById('gr-followup-text').textContent = followUpText;
         }
+        return { followUp, tracking, followUpText };
+    }
+    var grDeliveryPlanDataVersion = 0;
+    var grLastDeliveryPlanSummaryKey = '';
+    function renderDeliveryPlanSummary() {
+        const container = document.getElementById('delivery-plan-summary');
+        const groups = getActiveReceivingBillGroups();
+        const { followUp, tracking, followUpText } = updateDeliveryPlanFollowupButton(groups);
+        if (!container) return;
+        const confirmed = groups.filter(g => g.planSource === 'confirmed').length;
+        const partial = groups.filter(g => g.planSource === 'partial').length;
+        const estimated = groups.filter(g => isDeliveryEstimate(g.planSource)).length;
+        const dated = confirmed + partial + estimated;
+        const overdue = groups.filter(isConfirmedDeliveryOverdue).length;
         const unavailable = appData.deliveryPlanning?.evidenceStatus === 'unavailable';
         container.innerHTML = `
             <div class="bg-white border border-gray-200 rounded-2xl p-3 shadow-sm">
@@ -3296,7 +3304,11 @@
         const input = document.getElementById('dashboard-product-input');
         renderProductHistoryOptions(input.value);
         if (!productHistoryInputHandlerAttached) {
-            input.addEventListener('input', () => renderProductHistoryOptions(input.value));
+            let productHistoryInputTimer = null;
+            input.addEventListener('input', () => {
+                clearTimeout(productHistoryInputTimer);
+                productHistoryInputTimer = setTimeout(() => renderProductHistoryOptions(input.value), 160);
+            });
             productHistoryInputHandlerAttached = true;
         }
         if (grProductsLoaded && !grProductsLoadedFromFreshFetch) status.textContent = 'กำลังอัปเดตรายชื่อสินค้า...';
@@ -3945,6 +3957,7 @@
     }
 
     function groupPendingPOs() {
+      grDeliveryPlanDataVersion++;
       if (grHistorySearch && !grHistorySearch.ownsSession()) grHistorySearch = null;
       const groups = {};
       const allPOs = [
@@ -4205,10 +4218,11 @@
         if (grHistorySearch && !grHistorySearch.ownsSession()) clearCompletedSearch();
         const container = document.getElementById('po-list-container');
         const filterStatus = document.getElementById('r-status-filter').value;
-        const hasFilters = Boolean(filterStatus || document.getElementById('r-warehouse-filter').value || document.getElementById('r-search-input').value.trim() || deliveryPlanFilter || window.GrSpacePreparation?.filter);
+        const filterWarehouse = document.getElementById('r-warehouse-filter').value;
+        const hasFilters = Boolean(filterStatus || filterWarehouse || document.getElementById('r-search-input').value.trim() || deliveryPlanFilter || window.GrSpacePreparation?.filter);
         const unfiltered = getFilteredReceivingGroups(false, true);
         const displayGroups = window.GrSpacePreparation?.filter ? unfiltered.filter(window.GrSpacePreparation.matches) : unfiltered;
-        const groupsBeforeWarehouse = getFilteredReceivingGroups(true);
+        const groupsBeforeWarehouse = filterWarehouse ? getFilteredReceivingGroups(true) : displayGroups;
         const beforeWarehouse = groupsBeforeWarehouse.length;
         window.GrSpacePreparation?.beginRender(unfiltered);
         const clearButton = document.getElementById('gr-clear-list-filters');
@@ -4317,7 +4331,14 @@
         }
         container.innerHTML = htmlStr || `<div class="col-span-full p-6 text-center text-slate-600">${hasFilters ? 'ไม่พบบิลตามตัวกรองนี้ · ล้างตัวกรองเพื่อดูรายการอื่น' : 'ยังไม่มีงานรับสินค้าที่รอดำเนินการ'}</div>`; lucide.createIcons({ root: container });
         renderGRReconciliationNotice();
-        renderDeliveryPlanSummary();
+        const planViewHidden = document.getElementById('delivery-plan-view')?.classList.contains('hidden');
+        const summaryKey = `${grDeliveryPlanDataVersion}|${groupedPOs.length}|${grDeliveryPlanningLoaded}|${isDeliveryPlanVisible}|${deliveryPlanFilter}|${grDeliveryPlanningError ? grDeliveryPlanningError.type + ':' + grDeliveryPlanningError.title : ''}|${appData.deliveryPlanning?.evidenceStatus || ''}`;
+        if (!planViewHidden || summaryKey !== grLastDeliveryPlanSummaryKey) {
+            grLastDeliveryPlanSummaryKey = summaryKey;
+            renderDeliveryPlanSummary();
+        } else {
+            updateDeliveryPlanFollowupButton();
+        }
         renderWarehouseChips(groupsBeforeWarehouse);
         window.GrSpacePreparation?.finishRender();
     }
@@ -4415,9 +4436,12 @@
         return true;
     }
     async function openReceivingDetailFresh(clickedGroup) {
+        if (grOpenDetailInFlight) return false;
         const openSeq = ++grOpenDetailRequestGeneration;
         const sessionScope = grSessionCacheScope();
+        const cardBtn = clickedGroup && Number.isInteger(clickedGroup.index) ? document.getElementById(`gr-bill-card-${clickedGroup.index}`) : null;
         grOpenDetailInFlight = true;
+        cardBtn?.setAttribute?.('aria-busy', 'true');
         showDataLoading('กำลังตรวจสอบสถานะล่าสุดของบิล...');
         try {
             const ok = await refreshActiveReceivingData({ bypassCache: true, writeCache: true });
@@ -4430,6 +4454,7 @@
             const resolved = resolver ? resolver(clickedGroup, groupedPOs) : { outcome: 'exact', group: clickedGroup };
             return handleResolvedReceivingGroup(resolved);
         } finally {
+            cardBtn?.removeAttribute?.('aria-busy');
             if (openSeq === grOpenDetailRequestGeneration) {
                 grOpenDetailInFlight = false;
                 hideDataLoading();
@@ -4929,8 +4954,10 @@
                 suggestionBox.children[activeIndex].scrollIntoView?.({ block: 'nearest' });
             } else inputEl.removeAttribute('aria-activedescendant');
         };
+        let autocompleteTimer = null;
         inputEl.addEventListener('input', function() {
-            const val = this.value.trim().toLowerCase(); suggestionBox.innerHTML = '';
+            if (typeof clearTimeout === 'function') clearTimeout(autocompleteTimer);
+            const val = this.value.trim().toLowerCase();
             activeIndex = -1;
             filteredProducts = [];
             const hadCatalogIdentity = Boolean(inputEl.dataset.selectedSku || inputEl.closest('.extra-item-row')?.querySelector('.ex-sku').value);
@@ -4944,24 +4971,36 @@
                 row.querySelector('.gr-extra-kind').textContent = 'รายการนอกแค็ตตาล็อก — ระบุหน่วยตามฉลาก';
                 row.dataset.legacy = 'false';
             }
-            if (!val || !appData.products || appData.products.length === 0) { setExpanded(false); suggestionBox.classList.add('hidden'); return; }
-            const normalizedVal = normalizeGRProductText(val);
-            filteredProducts = getGRProductSearchIndex().filter(entry => entry.name.includes(normalizedVal) || entry.sku.includes(normalizedVal)).slice(0, 15).map(entry => entry.product);
-            if (filteredProducts.length === 0) { setExpanded(false); suggestionBox.classList.add('hidden'); return; }
-            
-            filteredProducts.forEach((p, index) => {
-                const li = document.createElement('li');
-                li.id = `${inputEl.getAttribute('aria-controls')}-option-${index}`;
-                li.setAttribute('role', 'option');
-                li.setAttribute('aria-selected', 'false');
-                li.className = 'px-3 py-2 hover:bg-orange-50 cursor-pointer text-sm font-medium text-gray-700 flex items-center justify-between gap-2';
-                li.innerHTML = `<span class="min-w-0 truncate">${esc(p.name)} <span class="text-[10px] text-gray-400">${esc(p.sku || '')}</span></span><span class="text-[10px] text-gray-400">${esc(p.unit || '')}</span>`;
-                li.addEventListener('mousedown', event => event.preventDefault());
-                li.addEventListener('click', () => selectProduct(p));
-                suggestionBox.appendChild(li);
-            });
-            suggestionBox.classList.remove('hidden');
-            setExpanded(true);
+            if (!val || !appData.products || appData.products.length === 0) {
+                suggestionBox.innerHTML = '';
+                setExpanded(false);
+                suggestionBox.classList.add('hidden');
+                return;
+            }
+            const runFilter = () => {
+                suggestionBox.innerHTML = '';
+                const currentVal = inputEl.value.trim().toLowerCase();
+                if (!currentVal || !appData.products || appData.products.length === 0) { setExpanded(false); suggestionBox.classList.add('hidden'); return; }
+                const normalizedVal = normalizeGRProductText(currentVal);
+                filteredProducts = getGRProductSearchIndex().filter(entry => entry.name.includes(normalizedVal) || entry.sku.includes(normalizedVal)).slice(0, 15).map(entry => entry.product);
+                if (filteredProducts.length === 0) { setExpanded(false); suggestionBox.classList.add('hidden'); return; }
+
+                filteredProducts.forEach((p, index) => {
+                    const li = document.createElement('li');
+                    li.id = `${inputEl.getAttribute('aria-controls')}-option-${index}`;
+                    li.setAttribute('role', 'option');
+                    li.setAttribute('aria-selected', 'false');
+                    li.className = 'px-3 py-2 hover:bg-orange-50 cursor-pointer text-sm font-medium text-gray-700 flex items-center justify-between gap-2';
+                    li.innerHTML = `<span class="min-w-0 truncate">${esc(p.name)} <span class="text-[10px] text-gray-400">${esc(p.sku || '')}</span></span><span class="text-[10px] text-gray-400">${esc(p.unit || '')}</span>`;
+                    li.addEventListener('mousedown', event => event.preventDefault());
+                    li.addEventListener('click', () => selectProduct(p));
+                    suggestionBox.appendChild(li);
+                });
+                suggestionBox.classList.remove('hidden');
+                setExpanded(true);
+            };
+            if (typeof setTimeout === 'function') autocompleteTimer = setTimeout(runFilter, 150);
+            else runFilter();
         });
         inputEl.addEventListener('keydown', event => {
             if (suggestionBox.classList.contains('hidden') || !filteredProducts.length) return;

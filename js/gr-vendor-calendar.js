@@ -112,8 +112,13 @@ var GrVendorCalendar = (() => {
       const yesterday=range(1).dateTo;
       if(current.query.dateTo>yesterday)throw Error('เลือกวันสิ้นสุดไม่เกินเมื่อวาน เพื่อเปรียบเทียบวันที่ครบแล้ว');
       el('vc-period').textContent=`${label(current.query.dateFrom)} – ${label(current.query.dateTo)}`;
-      el('vc-status').textContent='กำลังโหลดประวัติวันส่ง…';
-      const res=await apiCall('getGrDashboardAnalytics',{...current.query});
+      const cached=grDashboardState.analytics;
+      const canReuseCached=cached&&cached.success&&cached.vendorDeliveryCalendarVersion===1&&Array.isArray(cached.vendorBreakdown)&&cached.filters?.dateFrom===current.query.dateFrom&&cached.filters?.dateTo===current.query.dateTo&&!cached.filters?.vendor&&!cached.filters?.exactDate&&['warehouse','receiver','issue','search','sku'].every(k=>String(cached.filters?.[k]||'')===String(current.query[k]||''))&&Boolean(cached.filters?.liftOnly)===Boolean(current.query.liftOnly);
+      let res=canReuseCached?cached:null;
+      if(!res){
+        el('vc-status').textContent='กำลังโหลดประวัติวันส่ง…';
+        res=await apiCall('getGrDashboardAnalytics',{...current.query});
+      }
       if(token!==request||active!==current)return;
       if(!sameSession(session)){close();return;}
       if(!res?.success)throw Error(res?.message||'โหลดประวัติวันส่งไม่สำเร็จ');

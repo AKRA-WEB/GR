@@ -5,7 +5,7 @@ var GrDashboard = (() => {
   const chartSpecs = [ ['warehouse','ลงคลังไหน อะไร เท่าไหร่','ลัง','warehouseBreakdown'], ['vendor','Vendor ที่มีบิลส่งของมากที่สุด','บิล','vendorBreakdown'], ['sku','SKU ที่มีปริมาณรับเข้าสูงสุด','ลัง','skuBreakdown'], ['receiver','พนักงานที่รับผิดชอบการรับของ','GR','receiverBreakdown'] ];
   const colors=['#ea580c','#2563eb','#059669','#9333ea','#ca8a04','#64748b'];
   const warehouseColors={W1:'#fef3c7',W2:'#f97316',W3:'#facc15',W4:'#22c55e',W5:'#6b7280',C1:'#bae6fd',C2:'#1d4ed8'};
-  let generation=0, lastPayload='', mutationId=null, suppressClickUntil=0;
+  let generation=0, lastPayload='', mutationId=null, suppressClickUntil=0, lastLoadedFilterKey='';
   const inFlightRequests=new Map();
   const el=id=>document.getElementById(id);
   const html=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -67,7 +67,10 @@ var GrDashboard = (() => {
     clearTimeout(grDashboardSearchTimer);
     Object.assign(grDashboardState,{search:'',warehouse:'',receiver:'',issue:'',liftOnly:false,vendor:'',sku:'',exactDate:null,selectedDay:null});
     ['dashboard-bill-search','dashboard-bill-wh','dashboard-bill-receiver','dashboard-bill-issue'].forEach(id=>el(id).value='');
-    el('dashboard-lift-only').checked=false;return load(true);
+    el('dashboard-lift-only').checked=false;
+    const nextKey=JSON.stringify(filters());
+    if(grDashboardState.loaded&&!grDashboardState.loading&&grDashboardState.analytics&&lastLoadedFilterKey===nextKey){chips();return Promise.resolve();}
+    return load(true);
   }
   function chips() {
     if (typeof window !== 'undefined') window.GrWorkflowUI?.filterSummary();
@@ -79,6 +82,7 @@ var GrDashboard = (() => {
     if(append&&(s.loading||!s.hasMore))return;
     if(!append&&typeof GrVendorCalendar!=='undefined')GrVendorCalendar.invalidate();
     const query=filters();
+    const queryKey=JSON.stringify(query);
     const offset=append?s.offset:0;
     const requestKey=JSON.stringify({query,offset,limit:s.limit});
     const existingRequest=inFlightRequests.get(requestKey);
@@ -102,6 +106,7 @@ var GrDashboard = (() => {
         const receiversChanged=changed('receivers');
         const bills=mergeGrDashboardBills(append?previous?.bills:[],res.bills);
         s.analytics={...res,bills};s.offset=offset+res.bills.length;s.total=res.total;s.hasMore=s.offset<res.total;s.loaded=true;
+        if(!append)lastLoadedFilterKey=queryKey;
         if(!append)el('dashboard-active-period-label').textContent=`ช่วงวันที่ ${date(res.filters.dateFrom)} – ${date(res.filters.dateTo)}`;
         if(summaryChanged)renderSummary(res.summary);
         if(chartsChanged)renderCharts(res);
@@ -115,6 +120,7 @@ var GrDashboard = (() => {
         el('gr-bill-scope-summary').textContent=`${number(res.total)} บิล · รอบลิฟท์ที่ยืนยันได้ ${number(res.summary.liftRounds)} รอบ (รอบร่วมหลายบิลนับครั้งเดียว)`+(s.warehouse||s.sku?' · ยอดลังตามคลัง/SKU ที่เลือก รายละเอียดแสดงทั้งบิล':'');
       } catch(error) {
         if(request!==generation)return;
+        if(!append)lastLoadedFilterKey='';
         el('gr-report-status').textContent=error.message;
         if(!append){el('gr-bill-scope-summary').textContent='';el('gr-coverage').textContent='';}
         if(!append){s.analytics=null;el('gr-kpi-row').innerHTML='<p>ยังไม่มีผลลัพธ์สำหรับตัวกรองนี้</p>';el('gr-chart-row').innerHTML='';el('vl-vendor-list').innerHTML='';el('dashboard-daily-chart').innerHTML='';el('dashboard-bills-tbody').innerHTML='<tr><td colspan="9">โหลดไม่สำเร็จ กด “โหลดใหม่” เพื่อลองอีกครั้ง</td></tr>';}
