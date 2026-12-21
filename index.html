@@ -734,7 +734,7 @@
               <option value="GR Completed">ลงสินค้าสำเร็จแล้ว (ดูเพิ่มในรายงาน)</option>
               <option value="Pending GR">รอรับเข้า</option>
             </select>
-            <select id="r-warehouse-filter" onchange="renderPOListForReceiving()" aria-label="กรองคลังรับสินค้า" class="sr-only gr-control-field input-field m-0 text-sm py-2.5 bg-white shadow-sm font-medium border-gray-200">
+            <select id="r-warehouse-filter" onchange="renderPOListForReceiving()" aria-label="กรองคลังรับสินค้า" class="gr-control-field input-field m-0 text-sm py-2.5 bg-white shadow-sm font-medium border-gray-200">
               <option value="">ทุกคลัง</option>
               <option value="W1">W1</option><option value="W2">W2</option><option value="W3">W3</option>
               <option value="W4">W4</option><option value="W5">W5</option><option value="C1">C1</option><option value="C2">C2</option>
@@ -1145,7 +1145,7 @@
   </dialog>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261217.01';
+    const CURRENT_VERSION = '20261221.01';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
