@@ -16,6 +16,7 @@
   <script src="js/supabase-gr-client.js?v=20261217.01" defer></script>
   <script src="js/gr-expiry.js?v=20261217.01" defer></script>
   <script src="js/gr-receiving-ux.js?v=20261217.01" defer></script>
+  <script src="js/gr-line-copy.js?v=20261221.04" defer></script>
   <link rel="stylesheet" href="assets/gr-receiving-ux.css?v=20261217.01">
   <script src="js/bm-date-display.js?v=20261217.01" defer></script>
   <!-- Lucide Icons -->
@@ -657,7 +658,7 @@
   <script src="js/gr-space-preparation.js?v=20261221.02" defer></script>
   <link rel="stylesheet" href="assets/gr-delivery-calendar.css?v=20261215.07">
   <script src="js/gr-delivery-calendar.js?v=20261215.07" defer></script>
-  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261221.03">
+  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261221.04">
 </head>
 <body class="gr-shell text-gray-800 antialiased h-screen flex flex-col leading-relaxed loading-active">
 
@@ -764,7 +765,7 @@
           </div>
 
           <div class="gr-list-columns" aria-hidden="true">
-            <span>ผู้ขาย / เลข PO</span><span>สินค้า</span><span>กำหนดรับ</span><span>การจัดพื้นที่</span><span>วันที่สั่ง</span>
+            <span>ผู้ขาย / เลข PO</span><span>สินค้า</span><span id="gr-date-column">กำหนดรับ</span><span id="gr-action-column">การจัดพื้นที่</span><span>วันที่สั่ง</span>
           </div>
           <div id="po-list-container" class="gr-bill-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
         </section>
@@ -1056,7 +1057,8 @@
             </div>
 
             <!-- Modal Footer -->
-            <div class="p-3 border-t border-gray-200 bg-gray-50 flex justify-end">
+            <div class="p-3 border-t border-gray-200 bg-gray-50 flex flex-wrap gap-2 justify-end">
+              <button type="button" id="gr-report-copy" class="gr-copy-line" hidden></button>
               <button type="button" onclick="closeGrBillDetailModal()" class="px-4 py-1.5 bg-gray-800 hover:bg-gray-900 text-white font-bold text-xs rounded-xl transition">
                 ปิดหน้าต่าง
               </button>
@@ -1084,6 +1086,7 @@
                 <p class="text-sm font-bold text-brand-blue" id="r-display-po">-</p>
               </div>
               <div id="r-delivery-plan"></div>
+              <button type="button" id="gr-receipt-copy" class="gr-copy-line" hidden></button>
               <p id="r-append-review-context" class="hidden text-sm text-brand-blue" role="status"></p>
             </div>
             
@@ -1153,9 +1156,18 @@
       <button type="button" id="gr-confirm-ok" class="px-4 py-2.5 rounded-lg bg-brand-blue text-white text-sm font-semibold min-h-[44px]">ยืนยัน</button>
     </div>
   </dialog>
-  <div id="toast-container" class="toast-container"></div>
+  <dialog id="gr-copy-dialog" aria-labelledby="gr-copy-title">
+    <h3 id="gr-copy-title">คัดลอกข้อความ LINE</h3>
+    <p id="gr-copy-help">คัดลอกอัตโนมัติไม่ได้ เลือกข้อความทั้งหมดแล้วกด “คัดลอก” บนอุปกรณ์ของคุณ</p>
+    <textarea readonly aria-label="ข้อความแจ้งเตือน LINE" aria-describedby="gr-copy-help"></textarea>
+    <form method="dialog">
+      <button type="button" id="gr-copy-select">เลือกทั้งหมด</button>
+      <button type="submit">ปิด</button>
+    </form>
+  </dialog>
+  <div id="toast-container" class="toast-container" role="status"></div>
   <script>
-    const CURRENT_VERSION = '20261221.03';
+    const CURRENT_VERSION = '20261221.04';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -1614,6 +1626,7 @@
         return result;
     }
     function showGRAuthFailure(error) {
+        window.GrLineCopy?.close();
         window.GrSpacePreparation?.invalidate();
         const state = grErrorState(error) || { title: 'ตรวจสอบสิทธิ์ไม่สำเร็จ', body: 'กรุณาลองอีกครั้ง ถ้ายังไม่ได้ให้แจ้งผู้ดูแล', action: 'ลองอีกครั้ง', type: 'server' };
         UI.showError(state.body);
@@ -3775,6 +3788,7 @@
         if (approverEl) approverEl.innerText = getGrDashboardApprover(b);
 
         const items = b.items || [];
+        window.GrLineCopy?.bind(document.getElementById('gr-report-copy'), b);
         if (countEl) countEl.innerText = items.length;
         if (cratesEl) cratesEl.innerText = `รวมทั้งบิล ${Number(b.fullBillCrates ?? b.totalCrates ?? 0).toLocaleString()} ลัง`;
 
@@ -3847,7 +3861,7 @@
         if (event.key === 'Escape') { event.preventDefault(); closeGrBillDetailModal(); }
         if (event.key !== 'Tab') return;
         const modal = document.getElementById('gr-bill-detail-modal');
-        const buttons = modal.querySelectorAll('button:not([disabled])');
+        const buttons = modal.querySelectorAll('button:not([disabled]):not([hidden])');
         const first = buttons[0], last = buttons[buttons.length - 1];
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -4166,6 +4180,8 @@
         if (clearButton) clearButton.hidden = !hasFilters;
 
         const history = filterStatus === 'GR Completed';
+        document.getElementById('gr-date-column').textContent = history ? 'วันที่รับจริง' : 'กำหนดรับ';
+        document.getElementById('gr-action-column').textContent = history ? 'ข้อความแจ้งเตือน' : 'การจัดพื้นที่';
         const search = history && grHistorySearch;
         const searchBox = document.getElementById('r-search-input');
         searchBox.placeholder = history ? 'ค้นหาทุกช่วงเวลา · สินค้า รหัสสินค้า ผู้ขาย เลข PO หรือหมายเหตุ' : 'ค้นหาสินค้า ผู้ขาย หรือเลข PO';
@@ -4247,6 +4263,7 @@
                 <div class="gr-list-date">${isCompleted ? `<p class="text-sm font-bold text-emerald-800">รับจริงเมื่อ ${esc(displayGRDate(group.items.find(item => item.ata)?.ata || group.items[0]?.grDate || ''))}</p>` : deliveryPlanBadge(group)}</div>
                 ${statusSplitNote || billRemarkHtml ? `<div class="gr-bill-notes">${statusSplitNote}${billRemarkHtml}</div>` : ''}
                 ${preparation?.row || ''}
+                ${isCompleted && !reconciling ? `<button type="button" class="gr-copy-line" data-gr-copy-index="${idx}" hidden></button>` : ''}
                 <div class="gr-bill-card__footer mt-auto pt-3 border-t border-gray-100 flex justify-between text-[11px] text-gray-500 items-end">
                     <p class="text-gray-400">สั่งเมื่อ ${esc(displayGRDate(group.poDate))}</p>
                     <div id="gr-bill-card-${idx}" role="button" tabindex="0" aria-label="เปิดบิล ${esc(group.poNumber || '-')} ${esc(group.vendor)}" onclick="activateGRBillCard(event, ${idx})" onkeydown="activateGRBillCard(event, ${idx})" class="gr-bill-card__open ${isPendingReview ? 'text-brand-orange' : (isCompleted ? 'text-emerald-600' : 'text-brand-blue')} font-bold flex items-center bg-white px-2 py-0.5 rounded border shadow-sm">เปิดบิล <i data-lucide="chevron-right" class="w-3 h-3 ml-0.5"></i></div>
@@ -4266,6 +4283,7 @@
             }
         }
         container.innerHTML = htmlStr || `<div class="col-span-full p-6 text-center text-slate-600">${hasFilters ? 'ไม่พบบิลตามตัวกรองนี้ · ล้างตัวกรองเพื่อดูรายการอื่น' : 'ยังไม่มีงานรับสินค้าที่รอดำเนินการ'}</div>`; lucide.createIcons({ root: container });
+        if (history) window.GrLineCopy?.bindList(container, groupedPOs);
         renderGRReconciliationNotice();
         const planViewHidden = document.getElementById('delivery-plan-view')?.classList.contains('hidden');
         const summaryKey = `${grDeliveryPlanDataVersion}|${groupedPOs.length}|${grDeliveryPlanningLoaded}|${isDeliveryPlanVisible}|${deliveryPlanFilter}|${grDeliveryPlanningError ? grDeliveryPlanningError.type + ':' + grDeliveryPlanningError.title : ''}|${appData.deliveryPlanning?.evidenceStatus || ''}`;
@@ -4442,6 +4460,7 @@
         currentActiveGroup = group; 
         const currentGroupStatus = group.status; // ใช้ตัวแปร status ของกลุ่มตรงๆ
         group.items = getBillModalItems(group);
+        window.GrLineCopy?.bind(document.getElementById('gr-receipt-copy'), group);
         clearGRAppendReviewSnapshot();
         const appendTarget = grAppendReviewTarget(group);
         document.getElementById('form-receiving').dataset.appendReview = appendTarget ? 'true' : '';

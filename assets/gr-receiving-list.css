@@ -253,6 +253,64 @@ body:has(#receiving-list-view:not(.hidden)) #toast-container .toast { padding: 1
 .gr-list-date strong { font-weight: 500; }
 .gr-bill-notes { margin-bottom: 10px; }
 .gr-bill-notes > div { margin: 0; }
+
+/* Completed receipts use the space occupied by preparation actions on open POs. */
+.gr-copy-line:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 7px 12px;
+    border: 1px solid #b8e4d5;
+    border-radius: 10px;
+    color: #07664e;
+    background: #f0fbf6;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+}
+.gr-copy-line::before {
+    content: '';
+    flex: none;
+    width: 12px;
+    height: 14px;
+    border: 1.5px solid currentColor;
+    border-radius: 3px;
+    box-shadow: -3px 3px 0 -1px #f0fbf6, -3px 3px 0 currentColor;
+    transform: translate(1px, -1px);
+}
+.gr-copy-line:hover { background: #dcf6eb; border-color: #74c7a9; }
+.gr-copy-line:focus-visible, #gr-copy-dialog button:focus-visible { outline: 2px solid #2261c2; outline-offset: 2px; }
+#po-list-container .gr-copy-line { margin-bottom: 14px; }
+[data-layout=table] #po-list-container .gr-copy-line { grid-area: prep; margin: 0; padding-inline: 6px; }
+#gr-report-copy { margin-right: auto; }
+#gr-copy-dialog {
+    width: min(32rem, calc(100% - 24px));
+    padding: 18px;
+    border-radius: 16px;
+    color: #15233b;
+    background: white;
+    margin: auto;
+}
+#gr-copy-dialog::backdrop { background: #0f172a8c; }
+#gr-copy-title { font-size: 17px; font-weight: 600; }
+#gr-copy-help { margin: 6px 0 12px; font-size: 14px; color: #495c74; }
+#gr-copy-dialog textarea {
+    display: block;
+    width: 100%;
+    height: min(42vh, 22rem);
+    padding: 12px;
+    font-size: 16px;
+    line-height: 1.6;
+    border: 1px solid #bac9dc;
+    border-radius: 10px;
+    user-select: text;
+    -webkit-user-select: text;
+}
+#gr-copy-dialog form { display: flex; gap: 10px; justify-content: end; margin-top: 12px; }
+#gr-copy-dialog button { padding: 8px 16px; min-height: 44px; border-radius: 9px; background: #edf2f8; }
+#gr-copy-dialog button[type=submit] { color: white; background: #142139; }
 #po-list-container .gr-prep-row {
     padding: 9px 11px;
     border-radius: 10px;
