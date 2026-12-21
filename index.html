@@ -657,7 +657,7 @@
   <script src="js/gr-space-preparation.js?v=20261221.02" defer></script>
   <link rel="stylesheet" href="assets/gr-delivery-calendar.css?v=20261215.07">
   <script src="js/gr-delivery-calendar.js?v=20261215.07" defer></script>
-  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261221.02">
+  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261221.03">
 </head>
 <body class="gr-shell text-gray-800 antialiased h-screen flex flex-col leading-relaxed loading-active">
 
@@ -1155,7 +1155,7 @@
   </dialog>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261221.02';
+    const CURRENT_VERSION = '20261221.03';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
