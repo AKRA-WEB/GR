@@ -77,14 +77,35 @@ function fixture(desktop = true) {
     return f;
 }
 
+test('mobile filter stays in sync with desktop buttons and resets with the list', () => {
+    const f = fixture(false);
+    f.render([...rows('prepared'), ...rows('pending', { poId: randomUUID() })]);
+    f.filters.dispatch('change', {}, { target: { value: 'ready' } });
+    assert.match(f.filters.innerHTML, /value="ready" selected>พร้อมรับเข้า \(1\)/);
+    assert.match(f.filters.innerHTML, /data-gr-prep="ready" aria-pressed="true"/);
+    assert.equal(f.ctx.getFilteredReceivingGroups().length, 1);
+    f.filter('pending');
+    assert.match(f.filters.innerHTML, /value="pending" selected>/);
+    f.ctx.clearReceivingFilters();
+    assert.match(f.filters.innerHTML, /value="" selected>ทั้งหมด \(2\)/);
+    assert.equal(f.ctx.getFilteredReceivingGroups().length, 2);
+});
+
 test('one card per order, combined counts, day, overdue and full product search', () => {
     const f = fixture();
     const incoming = rows().map(row => ({ ...row, plannedDate: '15/12/2026', daysUntil: 0, displayStatus: 'Overdue' }));
     const other = (state, options) => rows(state, { count: 1, poId: randomUUID(), ...options });
     f.render([...incoming, ...other('prepared'), ...other('not_needed', { warehouse: 'W2' }),
         ...other('pending', { status: 'Draft GR' }), ...other('prepared', { status: 'Pending Review' })]);
-    assert.deepEqual([...f.filters.innerHTML.matchAll(/<span>(\d+)<\/span>/g)].map(m => +m[1]), [5, 1, 1, 1]);
+    assert.deepEqual([...f.filters.innerHTML.matchAll(/<span>(\d+)<\/span>/g)].map(m => +m[1]), [5, 1, 1, 2, 1, 1]);
     assert.equal(f.list.innerHTML.match(/data-gr-state=/g).length, 3);
+    f.filter('late');
+    assert.deepEqual(Array.from(f.ctx.getFilteredReceivingGroups(), group => group.items[0].poId), [po]);
+    f.filter('ready');
+    assert.deepEqual(Array.from(f.ctx.getFilteredReceivingGroups(), group => group.items[0].spacePreparation.state).sort(), ['not_needed', 'prepared']);
+    f.ctx.setWarehouseFilter('W2');
+    assert.equal(f.ctx.getFilteredReceivingGroups().length, 1);
+    f.ctx.setWarehouseFilter('');
     f.filter('not_needed');
     f.ctx.setWarehouseFilter('W1');
     assert.match(f.list.innerHTML, /ไม่พบบิล/);
@@ -97,7 +118,7 @@ test('one card per order, combined counts, day, overdue and full product search'
     f.ctx.deliveryPlanDayOffset = 0;
     f.filter('pending');
     assert.match(f.list.innerHTML, new RegExp(po));
-    assert.match(f.filters.innerHTML, /ยังไม่ได้จัด <span>1<\/span>/);
+    assert.match(f.filters.innerHTML, /รอจัดพื้นที่ <span>1<\/span>/);
     f.ctx.deliveryPlanDayOffset = 1;
     f.ctx.renderPOListForReceiving();
     assert.match(f.list.innerHTML, /ไม่พบบิล/);
@@ -121,7 +142,9 @@ test('split POs count one pending remainder even with Draft and Review cards. A 
     assert.doesNotMatch(f.list.innerHTML, /data-gr-action="move"/);
     f.render([...received, ...remainder.map(row => ({ ...row, spacePreparation: null }))]);
     assert.equal(f.id('gr-prep-retry').hidden, false);
-    assert.match(f.filters.innerHTML, /ยังไม่ได้จัด <span>0<\/span>/);
+    assert.match(f.filters.innerHTML, /รอจัดพื้นที่ <span>0<\/span>/);
+    f.filter('ready');
+    assert.equal(f.ctx.getFilteredReceivingGroups().length, 0, 'unverified preparation never counts as ready');
     f.filter('');
     assert.match(f.list.innerHTML, /ไม่มีข้อมูลการเตรียมพื้นที่/);
     f.render([...received, ...remainder]);
@@ -148,7 +171,7 @@ test('unsupported, cached, mixed, incomplete and unknown data never count as pen
         corrupt(data);
         f.render(data);
         assert.doesNotMatch(f.list.innerHTML, /data-gr-action|data-gr-state/);
-        assert.match(f.filters.innerHTML, /ยังไม่ได้จัด <span>0<\/span>/);
+        assert.match(f.filters.innerHTML, /รอจัดพื้นที่ <span>0<\/span>/);
     }
     f.render(rows('prepared', { canEdit: false, canMove: false }));
     assert.match(f.list.innerHTML, /&lt;ผู้รับ&gt; · [^<]+09:30/);

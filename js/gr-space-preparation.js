@@ -7,7 +7,7 @@
     const dialog = document.getElementById('gr-prep-dialog');
     const retry = document.getElementById('gr-prep-retry');
     const desktop = window.matchMedia('(min-width: 761px) and (any-pointer: fine)');
-    const labels = { '': 'ทั้งหมด', pending: 'ยังไม่ได้จัด', prepared: 'จัดพื้นที่แล้ว', not_needed: 'ไม่ต้องจัด' };
+    const labels = { '': 'ทั้งหมด', late: 'เลยกำหนด', pending: 'รอจัดพื้นที่', ready: 'พร้อมรับเข้า', prepared: 'จัดพื้นที่แล้ว', not_needed: 'ไม่ต้องจัด' };
     const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
     const date = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const cards = new Map();
@@ -82,13 +82,18 @@
         filters.hidden = !visible || !isCurrentOwner();
         retry.hidden = !visible || !failedRefresh;
         if (filters.hidden) return;
-        const counts = { '': groups.length, pending: 0, prepared: 0, not_needed: 0 };
+        const counts = { '': groups.length, late: 0, pending: 0, prepared: 0, not_needed: 0 };
         for (const group of groups) {
+            if (isLateReceivingBill(group)) counts.late++;
             const space = status(group);
             if (space) counts[space.state]++;
             else if (group.status === 'Pending GR') retry.hidden = false;
         }
-        filters.innerHTML = Object.keys(labels).map(key => `<button type="button" data-gr-prep="${key}" aria-pressed="${key === filter}">${labels[key]} <span>${counts[key]}</span></button>`).join('');
+        counts.ready = counts.prepared + counts.not_needed;
+        const keys = Object.keys(labels);
+        const options = keys.map(key => `<option value="${key}"${key === filter ? ' selected' : ''}>${labels[key]} (${counts[key]})</option>`).join('');
+        filters.innerHTML = `<select class="gr-control-field input-field" aria-label="กำหนดรับและการจัดพื้นที่">${options}</select>`
+            + keys.map(key => `<button type="button" data-gr-prep="${key}" aria-pressed="${key === filter}">${labels[key]} <span>${counts[key]}</span></button>`).join('');
     }
 
     function card(group) {
@@ -102,10 +107,10 @@
             : desktop.matches && space.movable === false ? '<span class="gr-prep-muted">รับบางส่วนแล้ว · ย้ายไม่ได้</span>' : '';
         let content;
         if (space.state === 'pending') {
-            content = canEdit ? `<label><input type="checkbox" data-gr-action="prepared">จัดพื้นที่แล้ว</label>
-                <button type="button" data-gr-action="not_needed">รับทราบ · ไม่ต้องจัด</button>` : 'ยังไม่ได้จัด';
+            content = canEdit ? `<button type="button" data-gr-action="prepared"><span aria-hidden="true">✓</span>จัดพื้นที่แล้ว</button>
+                <button type="button" data-gr-action="not_needed">ไม่ต้องจัด</button>` : 'ยังไม่ได้จัด';
         } else {
-            const answer = space.state === 'prepared' ? labels.prepared : 'รับทราบ · ไม่ต้องจัด';
+            const answer = space.state === 'prepared' ? labels.prepared : 'ไม่ต้องจัดพื้นที่';
             content = `<div class="gr-prep-answer"><span aria-hidden="true">✓</span>
                 <div><strong>${answer}</strong><small>${esc(space.actorName)} · ${date.format(new Date(space.markedAt))} น.</small></div></div>
                 ${canEdit ? '<button type="button" data-gr-action="edit">แก้ไข</button>' : ''}`;
@@ -133,17 +138,27 @@
         const target = list.querySelector(`[data-gr-po="${poId}"] [data-gr-action]:not([data-gr-action="move"])`)
             || list.querySelector(`[data-gr-po="${poId}"] [role="button"]`)
             || (!retry.hidden && retry.querySelector('button'))
-            || (!filters.hidden && filters.querySelector('[aria-pressed="true"]'))
+            || (!filters.hidden && activeFilterControl())
             || chips.querySelector('[aria-pressed="true"]');
         target?.focus();
     }
 
+    function activeFilterControl() {
+        const select = filters.querySelector('select');
+        return select?.offsetWidth ? select : filters.querySelector('[aria-pressed="true"]');
+    }
+
+    function selectFilter(key) {
+        if (!isCurrentOwner() || receivingMutationInFlight || !Object.hasOwn(labels, key)) return;
+        filter = key;
+        renderPOListForReceiving();
+        activeFilterControl()?.focus();
+    }
+
+    filters.addEventListener('change', event => selectFilter(event.target.value));
     filters.addEventListener('click', event => {
         const button = event.target.closest('[data-gr-prep]');
-        if (!button || !isCurrentOwner() || receivingMutationInFlight) return;
-        filter = button.dataset.grPrep;
-        renderPOListForReceiving();
-        filters.querySelector('[aria-pressed="true"]')?.focus();
+        if (button) selectFilter(button.dataset.grPrep);
     });
 
     function openDialog(entry, title, content, action = '') {
@@ -301,6 +316,10 @@
         accept, invalidate, isCurrentOwner, beginRender, card, finishRender,
         get filter() { return isCurrentOwner() ? filter : ''; },
         resetFilter() { filter = ''; },
-        matches(group) { return status(group)?.state === filter; }
+        matches(group) {
+            if (filter === 'late') return isLateReceivingBill(group);
+            const state = status(group)?.state;
+            return filter === 'ready' ? state === 'prepared' || state === 'not_needed' : state === filter;
+        }
     };
 })();

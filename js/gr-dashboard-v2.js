@@ -4,7 +4,7 @@ var GrDashboard = (() => {
   const issues = { SHORT_DELIVERY:'ของไม่ครบ', BACKORDER:'ค้างส่ง', DAMAGED:'พบสินค้าเสียหาย', BILL_CORRECTION:'แก้บิล', RETURNED:'ตีกลับ', NO_PO:'ไม่มี PO' };
   const chartSpecs = [ ['warehouse','ลงคลังไหน อะไร เท่าไหร่','ลัง','warehouseBreakdown'], ['vendor','Vendor ที่มีบิลส่งของมากที่สุด','บิล','vendorBreakdown'], ['sku','SKU ที่มีปริมาณรับเข้าสูงสุด','ลัง','skuBreakdown'], ['receiver','พนักงานที่รับผิดชอบการรับของ','GR','receiverBreakdown'] ];
   const colors=['#ea580c','#2563eb','#059669','#9333ea','#ca8a04','#64748b'];
-  const warehouseColors={W1:'#fef3c7',W2:'#f97316',W3:'#facc15',W4:'#22c55e',W5:'#6b7280',C1:'#bae6fd',C2:'#1d4ed8'};
+  const warehouseColors={W1:'#ffffff',W2:'#f97316',W3:'#facc15',W4:'#15803d',W5:'#6b7280',C1:'#7dd3fc',C2:'#1d4ed8'};
   let generation=0, lastPayload='', mutationId=null, suppressClickUntil=0, lastLoadedFilterKey='';
   const inFlightRequests=new Map();
   const el=id=>document.getElementById(id);

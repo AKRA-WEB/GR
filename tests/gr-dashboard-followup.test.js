@@ -107,19 +107,19 @@ assert.equal(sandbox.getGrDashboardApprover({ receiver: 'สอน', approver: '
 assert.equal(sandbox.getGrDashboardApprover({ receiver: 'สอน', approver: 'Chen' }), 'Chen', 'authenticated Chen approval must remain visible');
 
 const warehouseBadgeClasses = {
-    W1: 'bg-yellow-50', W2: 'bg-orange-500', W3: 'bg-yellow-400', W4: 'bg-green-500',
+    W1: 'bg-white', W2: 'bg-orange-500', W3: 'bg-yellow-400', W4: 'bg-green-500',
     W5: 'bg-gray-500', C1: 'bg-sky-200', C2: 'bg-blue-700'
 };
 Object.entries(warehouseBadgeClasses).forEach(([warehouse, expectedClass]) => {
     assert.match(sandbox.getWarehouseBadge(warehouse), new RegExp(expectedClass), `${warehouse} badge must use its warehouse color`);
 });
 assert.match(sandbox.getWarehouseBadge('C2'), /background-color:#1d4ed8/, 'C2 badge must carry its explicit dark-blue color');
-assert.match(sandbox.getWarehouseChipStyle('W1', true), /background-color:#fef3c7/, 'W1 filter chip must use its warehouse color');
+assert.match(sandbox.getWarehouseChipStyle('W1', true), /background-color:#ffffff/, 'W1 must be white');
 assert.match(sandbox.getWarehouseChipStyle('C2', true), /background-color:#1d4ed8/, 'C2 filter chip must use its warehouse color');
 sandbox.GrDashboard.renderCharts({warehouseBreakdown:[{key:'C2',label:'C2',value:60},{key:'W1',label:'W1',value:40}]});
 const warehouseBreakdownHtml=element('gr-chart-row').innerHTML;
 assert.match(warehouseBreakdownHtml,/#1d4ed8/,'C2 color stays stable');
-assert.match(warehouseBreakdownHtml,/#fef3c7/,'W1 color stays stable');
+assert.match(warehouseBreakdownHtml,/#ffffff/,'W1 color stays white');
 sandbox.renderGrDailyChart([{ date: '2026-09-19', billCount: 3, itemCount: 7, totalCrates: 351 }]);
 const chartHtml = element('dashboard-daily-chart').innerHTML;
 assert.match(chartHtml, />3 บิล</, 'daily chart must label the number of receipt bills');

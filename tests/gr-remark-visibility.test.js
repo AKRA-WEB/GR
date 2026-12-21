@@ -53,6 +53,7 @@ class MockElement {
         this.innerHTML = '';
         this.innerText = '';
         this.value = '';
+        this.dataset = {};
         this.classList = {
             toggle: () => false,
             add: () => {},

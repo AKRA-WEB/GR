@@ -647,17 +647,17 @@
     .gr-load-error button { min-height: 36px; margin-top: 12px; padding: 8px 14px; border-radius: 8px; }
     .gr-load-error button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 3px; }
   </style>
-  <link rel="stylesheet" href="assets/gr-dashboard-v2.css?v=20261217.01">
+  <link rel="stylesheet" href="assets/gr-dashboard-v2.css?v=20261221.02">
   <link rel="stylesheet" href="assets/gr-vendor-calendar.css?v=20261217.01">
   <script src="js/gr-vendor-calendar.js?v=20261217.01" defer></script>
-  <script src="js/gr-dashboard-v2.js?v=20261217.01" defer></script>
+  <script src="js/gr-dashboard-v2.js?v=20261221.02" defer></script>
   <script src="js/gr-workflow-ui.js?v=20261217.01" defer></script>
   <link rel="stylesheet" href="assets/gr-workflow-ui.css?v=20261217.01">
   <link rel="stylesheet" href="assets/gr-space-preparation.css?v=20261215.01">
-  <script src="js/gr-space-preparation.js?v=20261215.01" defer></script>
+  <script src="js/gr-space-preparation.js?v=20261221.02" defer></script>
   <link rel="stylesheet" href="assets/gr-delivery-calendar.css?v=20261215.07">
   <script src="js/gr-delivery-calendar.js?v=20261215.07" defer></script>
-  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261215.07">
+  <link rel="stylesheet" href="assets/gr-receiving-list.css?v=20261221.02">
 </head>
 <body class="gr-shell text-gray-800 antialiased h-screen flex flex-col leading-relaxed loading-active">
 
@@ -708,7 +708,7 @@
 
       <main id="gr-main" class="gr-main flex-1 overflow-y-auto p-4 md:p-6 w-full max-w-6xl mx-auto pb-10">
         
-        <section id="receiving-list-view" class="block">
+        <section id="receiving-list-view" class="block" data-layout="cards" data-columns="4">
           <div class="gr-view-heading">
             <div class="gr-list-title">
               <h2 class="gr-view-title">งานรับสินค้า</h2>
@@ -719,13 +719,21 @@
               <button type="button" onclick="openDeliveryPlanView()"><i data-lucide="calendar-days" aria-hidden="true"></i>แผนสินค้าเข้า</button>
               <button type="button" onclick="openVendorLeadtimeDashboard(); switchVendorLeadtimeTab('bills')"><i data-lucide="history" aria-hidden="true"></i>ประวัติบิลสำเร็จ</button>
             </div>
-          </div>
-
-          <div class="gr-list-filters">
             <div class="gr-list-search">
               <i data-lucide="search" aria-hidden="true"></i>
               <input type="search" id="r-search-input" oninput="schedulePOListRender()" aria-label="ค้นหาบิลรับสินค้า" placeholder="ค้นหาสินค้า ผู้ขาย หรือเลข PO" class="gr-control-field input-field">
             </div>
+            <div class="gr-segments gr-density" role="group" aria-label="จำนวนคอลัมน์">
+              <button type="button" data-gr-columns="4" aria-pressed="true" onclick="setReceivingLayout(this)">4 คอลัมน์</button>
+              <button type="button" data-gr-columns="5" aria-pressed="false" onclick="setReceivingLayout(this)">5 คอลัมน์</button>
+            </div>
+            <div class="gr-segments gr-views" role="group" aria-label="มุมมองบิล">
+              <button type="button" data-gr-view="cards" aria-label="การ์ด" aria-pressed="true" onclick="setReceivingLayout(this)"><i data-lucide="layout-grid" aria-hidden="true"></i><span>การ์ด</span></button>
+              <button type="button" data-gr-view="table" aria-label="ตาราง" aria-pressed="false" onclick="setReceivingLayout(this)"><i data-lucide="align-justify" aria-hidden="true"></i><span>ตาราง</span></button>
+            </div>
+          </div>
+
+          <div class="gr-list-filters">
             <select id="r-status-filter" onchange="handleStatusFilterChange()" aria-label="กรองสถานะบิล" class="gr-control-field input-field m-0 text-sm py-2.5 bg-white shadow-sm font-medium border-gray-200">
               <option value="">ทุกงานที่ยังไม่เสร็จ</option>
               <option value="Overdue">นานผิดปกติ (Overdue)</option>
@@ -741,8 +749,7 @@
             </select>
             <button type="button" id="gr-followup-filter" class="gr-followup-filter" onclick="setDeliveryPlanFilter('followup')" aria-pressed="false" hidden><i data-lucide="clock-alert" aria-hidden="true"></i><span id="gr-followup-text">เลยวันคาดการณ์ · รอติดตาม</span></button>
             <div class="gr-list-prep">
-              <span class="gr-list-label"><i data-lucide="package-check" aria-hidden="true"></i>เตรียมพื้นที่</span>
-              <div id="gr-prep-filters" role="group" aria-label="กรองสถานะการเตรียมพื้นที่" hidden></div>
+              <div id="gr-prep-filters" role="group" aria-label="กรองกำหนดรับและสถานะการเตรียมพื้นที่" hidden></div>
             </div>
           </div>
 
@@ -756,6 +763,9 @@
             <div class="flex flex-wrap items-center justify-between gap-3"><span id="gr-reconciliation-message">บันทึกแล้ว กำลังอัปเดตข้อมูลบิล</span><button type="button" onclick="retryGRReconciliation()" class="rounded-md border border-amber-500 px-3 py-1.5 font-semibold hover:bg-amber-100">ลองโหลดข้อมูลใหม่</button></div>
           </div>
 
+          <div class="gr-list-columns" aria-hidden="true">
+            <span>ผู้ขาย / เลข PO</span><span>สินค้า</span><span>กำหนดรับ</span><span>การจัดพื้นที่</span><span>วันที่สั่ง</span>
+          </div>
           <div id="po-list-container" class="gr-bill-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
         </section>
 
@@ -1145,7 +1155,7 @@
   </dialog>
   <div id="toast-container" class="toast-container"></div>
   <script>
-    const CURRENT_VERSION = '20261221.01';
+    const CURRENT_VERSION = '20261221.02';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -2585,8 +2595,8 @@
 
     function getWarehousePalette(warehouse) {
         return {
-            W1: { background: '#fef3c7', text: '#78350f', textOnLight: '#78350f', border: '#f59e0b', badgeClass: 'bg-yellow-50 text-yellow-900 border border-yellow-300' },
-            W2: { background: '#c2410c', text: '#ffffff', textOnLight: '#c2410c', border: '#c2410c', badgeClass: 'bg-orange-500 text-white' },
+            W1: { background: '#ffffff', text: '#374151', textOnLight: '#374151', border: '#a3afc2', badgeClass: 'bg-white text-gray-700 border border-gray-300' },
+            W2: { background: '#f97316', text: '#361701', textOnLight: '#a53b06', border: '#ea580c', badgeClass: 'bg-orange-500 text-orange-950' },
             W3: { background: '#facc15', text: '#713f12', textOnLight: '#713f12', border: '#eab308', badgeClass: 'bg-yellow-400 text-yellow-900' },
             W4: { background: '#15803d', text: '#ffffff', textOnLight: '#15803d', border: '#15803d', badgeClass: 'bg-green-500 text-white' },
             W5: { background: '#6b7280', text: '#ffffff', textOnLight: '#4b5563', border: '#6b7280', badgeClass: 'bg-gray-500 text-white' },
@@ -2705,7 +2715,7 @@
 
     function getWarehouseChipStyle(warehouse, active) {
         const palette = getWarehousePalette(warehouse);
-        return `background-color:${active ? palette.background : '#ffffff'};color:${active ? palette.text : palette.textOnLight};border-color:${palette.border};`;
+        return `--warehouse:${palette.background};--warehouse-border:${palette.border};background-color:${active ? palette.background : '#ffffff'};color:${active ? palette.text : palette.textOnLight};border-color:${palette.border};`;
     }
     function setWarehouseFilter(w) {
         document.getElementById('r-warehouse-filter').value = w;
@@ -2725,6 +2735,10 @@
     }
     function isConfirmedDeliveryOverdue(group) {
         return (group.planSource === 'confirmed' || group.planSource === 'partial') && group.isPlanOverdue;
+    }
+    function isLateReceivingBill(group) {
+        return group.status === 'Pending GR' && (isConfirmedDeliveryOverdue(group)
+            || needsDeliveryFollowUp(group) || group.items.some(item => item.displayStatus === 'Overdue'));
     }
     // A bill may have different confirmed dates. Each day opens the same whole
     // receiving card. Header counters continue to count that card only once.
@@ -4106,6 +4120,37 @@
         return displayGroups;
     }
 
+    function setReceivingLayout(button) {
+        const view = document.getElementById('receiving-list-view');
+        if (button.dataset.grView) view.dataset.layout = button.dataset.grView;
+        else view.dataset.columns = button.dataset.grColumns;
+        for (const choice of button.parentElement.querySelectorAll('button')) {
+            choice.setAttribute('aria-pressed', String(choice === button));
+        }
+    }
+
+    function receivingItemHtml(group, item, index) {
+        const qty = resolveOrderedQuantity(item);
+        const amount = qty !== null ? `${qty} ${item.unit || ''}` : item.unit;
+        const rawRemark = item.itemRemark || (item.poRemark && item.poRemark !== group.billRemark ? item.poRemark : '');
+        const remark = cleanDirectPoRemark(rawRemark);
+        return `<div class="gr-bill-card__item">
+            <p><span>${index + 1}.</span> <span>${esc(item.product)}</span>${amount ? ` <span class="gr-item-amount">(${esc(amount)})</span>` : ''}</p>
+            ${remark ? `<span class="gr-item-note">↳ หมายเหตุ: ${esc(remark)}</span>` : ''}
+        </div>`;
+    }
+
+    function toggleReceivingItems(button, index) {
+        const expanded = button.getAttribute('aria-expanded') === 'true';
+        const group = groupedPOs[index];
+        if (!group) return;
+        const items = button.previousElementSibling;
+        if (!expanded && group.items.length > 3 && items.childElementCount === 3) {
+            items.insertAdjacentHTML('beforeend', group.items.slice(3).map((item, i) => receivingItemHtml(group, item, i + 3)).join(''));
+        }
+        button.setAttribute('aria-expanded', String(!expanded));
+    }
+
     function renderPOListForReceiving() {
         if (grHistorySearch && !grHistorySearch.ownsSession()) clearCompletedSearch();
         const container = document.getElementById('po-list-container');
@@ -4165,19 +4210,9 @@
                 ? `<p class="text-[11px] text-brand-blue mt-2 font-semibold">บิลเดียวกัน: ${statusSplitEntries.map(([status, count]) => `${esc(receivingStatusLabel(status))} ${count}`).join(' · ')}</p>`
                 : '';
             
-            let productsHtml = '<div class="gr-bill-card__items space-y-1.5 my-3">';
-            group.items.slice(0,3).forEach((item, i) => {
-                const orderedQty = resolveOrderedQuantity(item);
-                const orderedQtyHtml = orderedQty !== null
-                    ? ` <span class="text-gray-600 text-sm font-normal">(${esc(orderedQty)} ${esc(item.unit || '')})</span>`
-                    : (item.unit ? ` <span class="text-gray-500 text-sm font-normal">(${esc(item.unit)})</span>` : '');
-                const rawItemRemark = item.itemRemark || (item.poRemark && item.poRemark !== group.billRemark ? item.poRemark : '');
-                const itemRemarkText = cleanDirectPoRemark(rawItemRemark);
-                const itemRemarkHtml = itemRemarkText ? `<span class="block text-[11px] text-amber-800 font-normal pl-4 italic">↳ หมายเหตุ: ${esc(itemRemarkText)}</span>` : '';
-                productsHtml += `<div class="gr-bill-card__item"><p class="font-medium text-gray-800 text-base leading-snug break-words"><span class="text-gray-500 mr-1">${i+1}.</span> ${esc(item.product)}${orderedQtyHtml}</p>${itemRemarkHtml}</div>`;
-            });
-            if(group.items.length > 3) productsHtml += `<p class="text-xs text-gray-400 mt-1 font-medium italic">...อีก ${group.items.length - 3} รายการ</p>`;
-            productsHtml += '</div>';
+            const total = group.items.length;
+            const productsHtml = group.items.slice(0, 3).map((item, i) => receivingItemHtml(group, item, i)).join('');
+            const palette = getWarehousePalette(group.warehouse);
 
             const cleanBillRemark = cleanDirectPoRemark(group.billRemark);
             const billRemarkHtml = cleanBillRemark ? `
@@ -4187,28 +4222,33 @@
                 </div>` : '';
 
             htmlStr += `
-            <div class="${cardClass}" ${preparation?.attributes || ''} onclick="if (!event.target.closest('[role=button]')) activateGRBillCard(event, ${idx})">
+            <div class="${cardClass}${isLateReceivingBill(group) ? ' gr-late' : ''}" ${preparation?.attributes || ''} onclick="if (!event.target.closest('[role=button]')) activateGRBillCard(event, ${idx})">
                 <div class="gr-bill-card__header">
                     <div class="gr-bill-card__top">
                         <div class="gr-bill-card__identity">
-                            <span class="gr-bill-card__vendor"><i data-lucide="building-2" aria-hidden="true" class="w-3.5 h-3.5"></i><span class="gr-bill-card__vendor-name">${esc(group.vendor)}</span></span>
-                            <span class="gr-bill-card__po">${esc(group.poNumber || '-')}</span>
+                            <span class="gr-bill-card__vendor"><span class="gr-bill-card__vendor-name">${esc(group.vendor)}</span></span>
                         </div>
                         ${statusBadge}
                     </div>
                     <div class="gr-bill-card__meta">
-                        <span class="gr-bill-card__location-label">คลังตาม PO</span>
-                        <span class="gr-bill-card__location"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i>${getWarehouseBadge(group.warehouse)}</span>
+                        <span class="gr-bill-card__po">${esc(group.poNumber || '-')}</span>
+                        <span class="gr-bill-card__location" style="--warehouse:${palette.background};--warehouse-border:${palette.border};color:${palette.textOnLight}" title="คลังตาม PO"><span class="sr-only">คลังตาม PO </span>${esc(group.warehouse || '-')}</span>
                         ${preparation?.move || ''}
                     </div>
                 </div>
-                ${statusSplitNote}
-                ${productsHtml}
+                <div class="gr-products">
+                    <div class="gr-bill-card__items" id="gr-products-${idx}">${productsHtml}</div>
+                    <button type="button" data-gr-expand aria-controls="gr-products-${idx}" aria-expanded="false" onclick="toggleReceivingItems(this, ${idx})">
+                        ${total > 3 ? `<span class="gr-show-more">+ อีก ${total - 3} รายการ</span>` : ''}
+                        <span class="gr-item-count">${total} รายการ</span><span class="gr-collapse">ย่อรายการ</span>
+                        <i data-lucide="chevron-down" aria-hidden="true"></i>
+                    </button>
+                </div>
                 <div class="gr-list-date">${isCompleted ? `<p class="text-sm font-bold text-emerald-800">รับจริงเมื่อ ${esc(displayGRDate(group.items.find(item => item.ata)?.ata || group.items[0]?.grDate || ''))}</p>` : deliveryPlanBadge(group)}</div>
-                ${billRemarkHtml}
+                ${statusSplitNote || billRemarkHtml ? `<div class="gr-bill-notes">${statusSplitNote}${billRemarkHtml}</div>` : ''}
                 ${preparation?.row || ''}
                 <div class="gr-bill-card__footer mt-auto pt-3 border-t border-gray-100 flex justify-between text-[11px] text-gray-500 items-end">
-                    <p class="text-gray-400">สั่งเมื่อ: ${esc(displayGRDate(group.poDate))}</p>
+                    <p class="text-gray-400">สั่งเมื่อ ${esc(displayGRDate(group.poDate))}</p>
                     <div id="gr-bill-card-${idx}" role="button" tabindex="0" aria-label="เปิดบิล ${esc(group.poNumber || '-')} ${esc(group.vendor)}" onclick="activateGRBillCard(event, ${idx})" onkeydown="activateGRBillCard(event, ${idx})" class="gr-bill-card__open ${isPendingReview ? 'text-brand-orange' : (isCompleted ? 'text-emerald-600' : 'text-brand-blue')} font-bold flex items-center bg-white px-2 py-0.5 rounded border shadow-sm">เปิดบิล <i data-lucide="chevron-right" class="w-3 h-3 ml-0.5"></i></div>
                 </div>
             </div>`;
