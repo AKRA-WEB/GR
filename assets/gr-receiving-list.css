@@ -171,11 +171,19 @@ body:has(#receiving-list-view:not(.hidden)) #toast-container .toast { padding: 1
 }
 #po-list-container .gr-bill-card:hover { border-color: #c6d3e4 !important; box-shadow: inset 0 3px var(--accent), 0 5px 16px #2041660d !important; }
 #po-list-container .gr-bill-card::after { display: none; }
-#po-list-container .status-card--review { --marker: #ed9819; --badge-fg: #924805; --badge-bg: #fff6e7; --accent: #f9b44c; }
+#po-list-container .status-card--review,
+[data-layout=cards] #po-list-container .gr-bill-card.cursor-wait { --marker: #ed9819; --badge-fg: #924805; --badge-bg: #fff6e7; --accent: #f9b44c; }
 #po-list-container .status-card--draft { --marker: #3984df; --badge-fg: #195ba6; --badge-bg: #edf5ff; --accent: #65a4ef; }
 #po-list-container .status-card--completed { --marker: #0aa778; --badge-fg: #056647; --badge-bg: #edfbf5; }
 #po-list-container :is(.gr-late,.status-card--overdue):not(.cursor-wait) { --marker: #ef4060; --badge-fg: #bd2041; --badge-bg: #fff4f6; --accent: #f24662; }
 #po-list-container .gr-bill-card__header { gap: 6px; }
+[data-layout=cards] #po-list-container .gr-bill-card__header {
+    margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+    padding: var(--pad) var(--pad) 13px;
+    border-radius: 14px 14px 0 0;
+    background: color-mix(in srgb, var(--marker) 13%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--marker) 22%, white);
+}
 #po-list-container .gr-bill-card__top { flex-wrap: nowrap; gap: 6px; padding: 0; background: none; }
 #gr-main #po-list-container .gr-bill-card__vendor { color: var(--ink) !important; font-size: 17px; line-height: 1.45; }
 #po-list-container .gr-status-badge {
@@ -208,7 +216,7 @@ body:has(#receiving-list-view:not(.hidden)) #toast-container .toast { padding: 1
 }
 #po-list-container [data-gr-action=move] { padding: 0 3px; font-size: 12.5px; color: #496582; background: none; border: 0; min-height: 28px; }
 #po-list-container [data-gr-action=move]:hover { text-decoration: underline; }
-.gr-products { margin: 13px 0 12px; border-top: 1px solid var(--rule); padding-top: 9px; min-width: 0; }
+.gr-products { margin: 0 0 12px; padding-top: 9px; min-width: 0; }
 #po-list-container .gr-bill-card__items { gap: 0; margin: 0 !important; }
 #po-list-container .gr-bill-card__item { padding: 5px 0; border: 0; }
 #po-list-container .gr-bill-card__item + .gr-bill-card__item { border-top: 1px dashed var(--rule); }
