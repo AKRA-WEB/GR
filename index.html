@@ -1167,7 +1167,7 @@
   </dialog>
   <div id="toast-container" class="toast-container" role="status"></div>
   <script>
-    const CURRENT_VERSION = '20261224.01';
+    const CURRENT_VERSION = '20261226.01';
     const PERF_MODE = new URLSearchParams(window.location.search).get('perf') === '1';
     const VERSION_CHECK_TIMEOUT_MS = 5000;
     function perfLog(label, startTs) { if (PERF_MODE) console.log('[GR perf] ' + label + ': ' + (Date.now() - startTs) + 'ms'); }
@@ -1909,6 +1909,9 @@
 
     function resolveOrderedQuantity(item) {
         if (!window.appSession || !item) return null;
+        // A cached pending decision may predate another receiver's acknowledgement.
+        if (item.status === 'Pending GR' && 'spacePreparation' in item
+            && (item.spacePreparation?.state !== 'pending' || !window.GrSpacePreparation?.isCurrentOwner())) return null;
         if (item.quantity !== undefined && item.quantity !== null && item.quantity !== '') {
             return item.quantity;
         }

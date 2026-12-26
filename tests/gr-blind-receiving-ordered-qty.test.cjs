@@ -281,7 +281,7 @@ function createDomRuntime(session, pendingPOs = []) {
     location: { search: '', hostname: 'akra-web.github.io', pathname: '/GR/', href: 'https://akra-web.github.io/GR/' },
     addEventListener() {},
     scrollTo() {},
-    matchMedia: () => ({ matches: true }),
+    matchMedia: () => ({ matches: true, addEventListener() {} }),
     speechSynthesis: {
       cancel() {},
       getVoices: () => [{ lang: 'th-TH' }],
@@ -332,6 +332,7 @@ function createDomRuntime(session, pendingPOs = []) {
   vm.runInContext(uxSource, context);
   for (const script of scripts) vm.runInContext(script, context);
   vm.runInContext(dashboardSource, context);
+  vm.runInContext(fs.readFileSync(path.join(root, 'js/gr-space-preparation.js'), 'utf8'), context);
   vm.runInContext('AppVersionGuard.blockIfStale = async () => false; checkAppVersion = async () => true;', context);
   context.showNotification = () => {};
   context.loadGRProductsBackground = () => {};
@@ -340,6 +341,7 @@ function createDomRuntime(session, pendingPOs = []) {
   context.syncNoExpiryControl = () => {};
 
   context.appData = { grSchemaVersion: 2, pendingPOs: structuredClone(pendingPOs), products: [] };
+  win.GrSpacePreparation.accept(context.appData);
   context.groupPendingPOs();
   context.renderPOListForReceiving();
 
@@ -402,6 +404,56 @@ for (const { label, session } of [
 }
 
 const staff = { id: '103', name: 'Staff', roles: ['AKRA'], perms: { 'app-gr': ['receiveGR'] }, token: 'tok' };
+
+for (const state of ['prepared', 'not_needed']) {
+  test(`${state} hides the order on the card, receipt, comparisons and audio until cleared`, () => {
+    const session = { ...staff, identityId: crypto.randomUUID(), sessionVersion: 1, authorizationRevision: '1' };
+    const item = makePoItem({ quantity: state === 'prepared' ? 50 : null, itemRemark: 'ตรวจถุง' });
+    const decision = { poId: item.poId, itemCount: 1, sourceRevision: 'a'.repeat(64), revision: 1,
+      state, actorName: 'Staff', markedAt: '2026-12-26T03:00:00Z' };
+    const rt = createDomRuntime(session, [{ ...item, spacePreparation: decision }]);
+    const card = () => rt.getEl('po-list-container').querySelector('.gr-bill-card__item').textContent;
+    assert.match(card(), /แป้งสาลี.*\(ลัง\)/);
+    assert.doesNotMatch(card(), /50/);
+    rt.openFirstBill();
+    const row = rt.rows()[0];
+    assert.equal(row.querySelector('.po-ordered-qty'), null);
+    assert.equal(row.hasAttribute('data-ordered'), false);
+    assert.match(row.innerHTML, /ตรวจถุง/);
+    assert.equal(row.querySelector('.gr-item-audio').dataset.text, item.product);
+    assert.equal(row.querySelector('.po-qty').value, '');
+    row.querySelector('.po-qty').value = '12';
+    rt.context.window.GrReceivingUX.refreshSummary(rt.getEl('form-receiving'));
+    const summary = row.querySelector('.gr-destination-summary').textContent;
+    assert.match(summary, /รวมรับครั้งนี้ 12 ลัง/);
+    assert.doesNotMatch(summary, /สั่ง|ยังเหลือ|รับเกิน|รับครบ/);
+    rt.context.readAllPOItems();
+    assert.match(rt.spokenTexts[0], /แป้งสาลี\./);
+    assert.doesNotMatch(rt.spokenTexts[0], /จำนวน|50/);
+    assert.equal(rt.context.appData.pendingPOs[0].poQty, 50);
+
+    const cleared = { ...decision, state: 'pending', revision: 2, actorName: null, markedAt: null };
+    rt.context.applyFreshActiveReceivingData({ pendingPOs: [{ ...item, spacePreparation: cleared }] }, { writeCache: false });
+    assert.match(card(), /\(50 ลัง\)/);
+    rt.openFirstBill();
+    assert.equal(rt.rows()[0].getAttribute('data-ordered'), '50');
+  });
+}
+
+test('stale pending preparation cannot expose an order while fresh data is loading', () => {
+  const session = { ...staff, identityId: crypto.randomUUID(), sessionVersion: 1, authorizationRevision: '1' };
+  const rt = createDomRuntime(session, [
+    makePoItem({ spacePreparation: { state: 'pending' } }),
+    makePoItem({ uid: crypto.randomUUID(), status: 'Pending Review', quantity: 37, spacePreparation: null })
+  ]);
+  const list = () => rt.getEl('po-list-container').querySelectorAll('.gr-bill-card__item').map(el => el.textContent).join('');
+  assert.match(list(), /\(50 ลัง\)/);
+  rt.context.appData = structuredClone(rt.context.appData);
+  rt.context.groupPendingPOs();
+  rt.context.renderPOListForReceiving();
+  assert.doesNotMatch(list(), /\(50 ลัง\)/);
+  assert.match(list(), /\(37 ลัง\)/);
+});
 
 test('missing ordered quantity is not displayed or announced as zero', () => {
   const rt = createDomRuntime(staff, [makePoItem({ quantity: null, poQty: null, unit: 'ลัง' })]);
